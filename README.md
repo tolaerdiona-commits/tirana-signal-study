@@ -19,6 +19,20 @@ python -m pytest tests
 
 `python scripts/build_network.py` rebuilds the network from the stored map extract.
 
+## Demo platform
+
+Open `platform/index.html` in a browser. It works from the folder, without a server. It
+replays recorded simulation runs on a map, compares the strategies, and saves charts as
+PNG or SVG. A strategy with no runs is shown as "no results yet".
+
+To load new results, update `results/runs.csv` and run `python scripts/build_platform.py`.
+To preview a results file without rebuilding, use "Open a results file" on the page.
+
+`runs.csv` has one row per run: `strategy` (`fixed`, `fixed_tuned`, `actuated`, `rl`),
+`bus_priority` (0 or 1), `inputs` (`provisional`, `published` or `counted`; the page drops
+its "not findings" warning only when every run says `counted`), `guess_factor` (rows other
+than 1 are left out of the page), `scale`, `seed`, then the metrics.
+
 ## What is real and what is estimated
 
 | Input | Source | Status |
