@@ -81,39 +81,44 @@ def assign_controllers(prefix):
 
 NODE_OF = {}
 
-# Lane connections netconvert got wrong when merging OSM's short edges, rebuilt by hand
-# from the OSM lane tags: from edge -> [(from lane, to edge, to lane)]. Lane 0 is the
-# rightmost lane. These are assumptions to confirm on site.
+# Lane links netconvert got wrong when merging OSM's short edges, rebuilt by hand from the
+# OSM lane tags: from edge -> [(from lane, to edge, to lane)]. Lane 0 is the rightmost.
+# Two links of one approach never cross or merge inside a junction, because crossing
+# streams with the same green can lock the junction for good. To confirm on site.
+BUS = "bus"  # link for buses only
 CONNECTIONS = {
     # 4 lanes narrow to 3; keep the bus lane continuous
     "458516470#1": [(0, "469955589#0", 0), (1, "469955589#0", 1), (2, "469955589#0", 2),
                     (3, "469955589#0", 2)],
-    # Boulevard northbound: one lane each, instead of three lanes into one
-    "458516557": [(0, "469773338", 0), (1, "469773338", 1), (2, "469773338", 2),
-                  (3, "469773338", 3), (1, "469779164#2", 1)],
+    "469955589#0": [(0, "469779164#2", 0, BUS), (0, "37233867#1", 0), (1, "469779164#2", 1),
+                    (2, "469779164#2", 2), (2, "469773338", 2), (2, "469773338", 3)],
+    "733048023#0": [(0, "469773338", 0, BUS), (0, "469779164#2", 1), (1, "469773338", 1),
+                  (2, "469773338", 2), (3, "469773338", 3)],
     "469773338": [(0, "458516562#1", 0), (1, "458516562#1", 1), (2, "458516562#1", 2),
                   (3, "458516472#1", 1)],
-    "245454181#0": [(0, "458516472#1", 0), (0, "458516472#1", 1), (1, "458516472#1", 2),
-                    (1, "458516562#1", 0), (2, "469773340", 1),
-                    (2, "469773340", 2)],
+    "245454181#0": [(0, "458516472#1", 0, BUS), (0, "458516562#1", 0), (1, "458516472#1", 1),
+                    (2, "458516472#1", 2), (2, "469773340", 1), (2, "469773340", 2)],
     # cars must not be led into the bus lane
     "-4042272": [(0, "245454176", 1), (1, "245454176", 2)],
-    "554135070#0": [(0, "245454176", 0), (2, "245454176", 1),
-                    (3, "245454176", 2), (0, "-554135069", 0), (1, "-554135069", 1)],
-    "676254470": [(0, "256333136#0", 0), (1, "256333136#0", 1), (2, "256333136#0", 2),
-                  (3, "256333136#0", 3), (0, "458516463", 0), (1, "458516463", 1)],
+    # 3 car lanes face 2 beyond the junction; the leftmost is left unused
+    "554135070#0": [(0, "245454176", 0, BUS), (0, "-554135069", 0), (1, "245454176", 1),
+                    (2, "245454176", 2)],
+    "676254470": [(0, "256333136#0", 0, BUS), (0, "458516463", 0), (1, "256333136#0", 1),
+                  (2, "256333136#0", 2), (3, "256333136#0", 3)],
     # left turn onto the bridge from the left lane, not from the bus lane
     "256333136#0": [(0, "554135063", 0), (1, "554135063", 1), (2, "554135063", 2),
                     (3, "229347217", 1), (3, "229347217", 2)],
-    "514198842": [(0, "727918248#1", 0), (1, "727918248#1", 1), (0, "295121379", 0),
-                  (1, "295121379", 0), (2, "295121379", 1), (3, "295121379", 2),
-                  (3, "229347187", 2)],
+    "514198842": [(0, "295121379", 0, BUS), (0, "727918248#1", 0), (1, "295121379", 1),
+                  (2, "295121379", 2), (3, "229347187", 1), (3, "229347187", 2)],
     "256334739": [(0, "554135063", 0), (0, "229347217", 0), (1, "229347217", 1),
                   (1, "229347217", 2)],
 }
+# On the last stretch before these stop lines, cars turning right share the bus lane.
+RIGHT_TURNS_SHARE_BUS_LANE = {"469955589#0", "733048023#0", "514198842", "554135070#0",
+                              "676254470"}
 
 
-def allow_buses_beside_cars(prefix):
+def fix_lane_access(prefix):
     """OSM's psv:lanes tags ban buses from Boulevard car lanes, which strands them where
     the bus lane ends. Let buses use every car lane; bus lanes stay closed to cars."""
     path = Path(f"{prefix}.edg.xml")
@@ -126,6 +131,11 @@ def allow_buses_beside_cars(prefix):
         allowed = lane.get("allow", "").split()
         if "passenger" in allowed and "bus" not in allowed:
             lane.set("allow", " ".join([*allowed, "bus"]))
+    for edge in root.iter("edge"):
+        if edge.get("id") in RIGHT_TURNS_SHARE_BUS_LANE:
+            lane = next(x for x in edge.iter("lane") if x.get("index") == "0")
+            lane.set("allow", "bus taxi passenger")
+            lane.attrib.pop("disallow", None)
     tree.write(path)
 
 
@@ -137,10 +147,11 @@ def fix_connections(prefix):
         if child.tag != "connection" or child.get("from") in CONNECTIONS:
             root.remove(child)
     for source, links in CONNECTIONS.items():
-        for lane, target, target_lane in links:
+        for lane, target, target_lane, *only in links:
             ET.SubElement(root, "connection", {
                 "from": source, "to": target,
-                "fromLane": str(lane), "toLane": str(target_lane)})
+                "fromLane": str(lane), "toLane": str(target_lane),
+                **({"allow": only[0]} if only else {})})
     tree.write(path)
 
 
@@ -152,6 +163,7 @@ def main():
             binary("netconvert"), "--osm-files", osm,
             "-t", str(SUMO_HOME / "data/typemap/osmNetconvert.typ.xml"),
             "--osm.lane-access", "--osm.turn-lanes", "--geometry.remove",
+            "--geometry.remove.keep-edges.explicit", "733048023#0",
             "--junctions.join", "--junctions.join-dist", "10",
             "--tls.guess-signals", "--tls.guess-signals.dist", "25",
             "--no-turnarounds", "--output.street-names", "--output.original-names",
@@ -159,7 +171,7 @@ def main():
         ], check=True)
         locate_nodes(osm, f"{tmp}/first.net.xml")
         assign_controllers(plain)
-        allow_buses_beside_cars(plain)
+        fix_lane_access(plain)
         fix_connections(plain)
         subprocess.run([
             binary("netconvert"), "--node-files", f"{plain}.nod.xml",

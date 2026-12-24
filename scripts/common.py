@@ -53,4 +53,11 @@ def find_edge(net, way):
 
 
 def car_lanes(edge):
-    return sum(lane.allows("passenger") for lane in edge.getLanes())
+    """Lanes cars can fully use. A bus lane shared with right turns does not count."""
+    lanes = [lane for lane in edge.getLanes() if lane.allows("passenger")]
+    return len([lane for lane in lanes if lane.allows("truck")]) or len(lanes)
+
+
+# Demand levels, as shares of the volumes in car_demand_provisional.csv. The published
+# volumes jam this model from about 0.7, so the levels bracket that point.
+DEMAND_LEVELS = [0.4, 0.5, 0.6, 0.7, 0.8, 1.0]

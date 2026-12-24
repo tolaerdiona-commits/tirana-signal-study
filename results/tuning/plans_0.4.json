@@ -1,0 +1,34 @@
+{
+ "fixed_tuned": {
+  "type": "fixed",
+  "weights": {
+   "J1_boulevard": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "J2_church": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "J3_elbasan": [
+    1.0,
+    1.0,
+    0.8,
+    1.0
+   ]
+  },
+  "offsets": {
+   "J1_boulevard": 0,
+   "J2_church": 0,
+   "J3_elbasan": 0
+  },
+  "cycle": 70
+ },
+ "actuated": {
+  "type": "actuated",
+  "max_cycle": 100,
+  "max_gap": 3
+ }
+}

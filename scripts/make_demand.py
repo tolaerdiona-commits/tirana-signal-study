@@ -33,26 +33,30 @@ def routes(net):
     return path
 
 
-def car_flows(net):
-    """List of (route edges, vehicles per hour) at 100% demand."""
+def car_flows(net, guess_factor=1.0):
+    """List of (route edges, vehicles per hour) at 100% demand.
+
+    `guess_factor` scales only the entries whose volume is a guess (sensitivity check).
+    """
     path = routes(net)
     flows = []
     for row in read("car_demand_provisional.csv"):
+        volume = float(row["veh_per_hour"]) * (guess_factor if row["source"] == "guess" else 1)
         shares = {k[3:]: float(v) for k, v in row.items() if k.startswith("to_")}
         if abs(sum(shares.values()) - 1) > 1e-6:
             raise ValueError(f"shares for {row['entry']} sum to {sum(shares.values())}")
         for target, share in shares.items():
             if share:
                 flows.append((path(ENTRIES[row["entry"]], EXITS[target], "passenger"),
-                              share * float(row["veh_per_hour"])))
+                              share * volume))
     return flows
 
 
-def write(target, scale, seed):
+def write(target, scale, seed, guess_factor=1.0):
     net = sumolib.net.readNet(str(NET))
     rng = np.random.default_rng(seed)
     vehicles = []
-    for i, (edges, per_hour) in enumerate(car_flows(net)):
+    for i, (edges, per_hour) in enumerate(car_flows(net, guess_factor)):
         n = rng.poisson(per_hour * scale * DEMAND_END / 3600)
         speeds = np.clip(rng.normal(1.0, 0.1, n), 0.7, 1.3)
         for k, (t, s) in enumerate(zip(np.sort(rng.uniform(0, DEMAND_END, n)), speeds)):
