@@ -9,9 +9,9 @@ const platform = (() => {
   };
 
   const STRATEGIES = {
-    fixed: { name: "Fixed-time", about: "Green times never change. Each junction repeats the same cycle whatever the traffic.", planned: true },
-    fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair opponent for the smarter strategies." },
-    actuated: { name: "Sensor-based", about: "Detectors in the road extend a green while cars keep arriving and end it early when they stop.", planned: true },
+    fixed: { name: "Fixed-time, untuned", about: "Green times never change. A simple reference plan made for this study, not the city's real signal timing.", planned: true },
+    fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair comparison for the smarter strategies." },
+    actuated: { name: "Sensor-based", about: "Detectors before the stop line hold a green while cars keep arriving and end it after a gap or at a maximum time.", planned: true },
     rl: { name: "Reinforcement learning", about: "A program learns when to switch the lights by trial and error in the simulator.", planned: true },
   };
   const METRICS = {
@@ -24,7 +24,7 @@ const platform = (() => {
   const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
 
   let map, study, runs, fileName = "";
-  const pick = { strategy: "fixed", bus: 0, scale: 1, zoom: "all", lines: "0" };
+  const pick = { strategy: "actuated", bus: 0, scale: 0.7, zoom: "all", lines: "0" };
   const replays = {};
 
   /* ---------- numbers ---------- */
@@ -42,7 +42,7 @@ const platform = (() => {
   const seriesList = () => Object.keys(STRATEGIES).flatMap((s) => [0, 1].filter((b) => select(s, b).length).map((b) => ({ s, b })));
   const charted = () => { const all = seriesList(), some = all.filter((q) => pick.lines === "both" || q.b === Number(pick.lines)); return some.length ? some : all; };
   const provisional = () => runs.some((r) => r.inputs !== "counted");
-  const caution = () => provisional() ? "Based on estimated inputs. Not a finding." : "Simulation results.";
+  const caution = () => provisional() ? "Guessed inputs, model not validated. Not a finding." : "Simulation results.";
 
   /* ---------- controls ---------- */
   function choices(box, name, options, current, onpick) {
@@ -496,7 +496,7 @@ const platform = (() => {
     if (!levels.includes(pick.scale)) pick.scale = levels[Math.floor(levels.length / 2)];
     const notice = name ? "" : study.notice;
     $("status").hidden = !name && !provisional() && !notice;
-    $("status").textContent = (name ? `Showing ${name}, opened on this device only. ` : "") + (provisional() ? "Test runs on estimated inputs. These numbers are not findings about Tirana." : "") + (notice ? ` ${notice}` : "");
+    $("status").textContent = (name ? `Showing ${name}, opened on this device only. ` : "") + (provisional() ? "The model uses guessed inputs and is not validated. These numbers are not findings about Tirana." : "") + (notice ? ` ${notice}` : "");
     $("reset").hidden = !name;
     refresh();
     comparison();

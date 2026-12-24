@@ -13,7 +13,7 @@ import json
 import re
 import tempfile
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import sumolib
@@ -102,7 +102,8 @@ def read_runs():
                 runs.append({"strategy": row["strategy"],
                              "bus_priority": int(row["bus_priority"]),
                              "inputs": row.get("inputs") or "provisional",
-                             **{k: number(row[k]) for k in ["scale", "seed", *METRICS]}})
+                             "scale": float(row["scale"]),
+                             **{k: number(row[k]) for k in ["seed", *METRICS]}})
     keys = [(r["strategy"], r["bus_priority"], r["scale"], r["seed"]) for r in runs]
     if len(set(keys)) != len(keys):
         raise SystemExit("the same strategy, level and seed appears twice in results/")
@@ -121,6 +122,12 @@ def input_table():
     return clean[2:]
 
 
+def record_case(case):
+    net = sumolib.net.readNet(str(NET), withPrograms=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        return record.record(net, Path(tmp), *case)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--no-replays", action="store_true", help="keep the recordings as they are")
@@ -136,11 +143,8 @@ def main():
         for old in (OUT / "replay").glob("*.js"):
             old.unlink()
 
-        def one(case):
-            with tempfile.TemporaryDirectory() as tmp:
-                return record.record(net, Path(tmp), *case)
-        with ThreadPoolExecutor(4) as pool:
-            for case, data in zip(cases, pool.map(one, cases)):
+        with ProcessPoolExecutor(4) as pool:
+            for case, data in zip(cases, pool.map(record_case, cases)):
                 name = record.name(*case)
                 save(OUT / "replay" / f"{name}.js", "platform.replay", {"name": name, **data})
     save(OUT / "results.js", "platform.results",

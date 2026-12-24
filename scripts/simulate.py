@@ -1,39 +1,43 @@
-"""Run the fixed-time baseline and summarise it.
-
-Usage: python scripts/run_baseline.py [--scales 0.6 1.0] [--seeds 1 2 3]
-"""
-import argparse
-import csv
+"""Run one simulation and summarise it. compare.py and tune.py build on this."""
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import actuated
 import make_demand
 import signals
-from common import MEASURE, NET, ROOT, SIM_END, WARMUP, binary
+from common import MEASURE, NET, SIM_END, WARMUP, binary
 
-FIELDS = ["scale", "seed", "cars", "car_delay_s", "car_travel_time_s", "buses", "bus_delay_s",
-          "mean_queued_veh", "max_waiting_to_enter", "unfinished", "teleports", "collisions"]
+def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=()):
+    """One run. Same scale and seed means the same vehicles, whatever the plan.
 
-
-def simulate(scale, seed):
+    `extra` is a list of further SUMO options, `extra_files` further SUMO additional files.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
-        make_demand.write(d / "vehicles.rou.xml", scale, seed)
+        make_demand.write(d / "vehicles.rou.xml", scale, seed, guess_factor)
         make_demand.write_stops(d / "stops.add.xml")
-        signals.write(d / "signals.add.xml")
-        subprocess.run([
+        signals.write(d / "signals.add.xml", plan)
+        files = ["stops", "signals"]
+        sensor_based = plan is not None and plan["type"] == "actuated"
+        if sensor_based:
+            actuated.write_detectors(d / "detectors.add.xml")
+            files.append("detectors")
+        command = [
             binary("sumo"), "-n", str(NET), "-r", str(d / "vehicles.rou.xml"),
-            "-a", ",".join(str(d / f"{n}.add.xml") for n in ("stops", "signals")),
+            "-a", ",".join([*(str(d / f"{n}.add.xml") for n in files), *map(str, extra_files)]),
             "--seed", str(seed), "--end", str(SIM_END), "--step-length", "1",
             "--time-to-teleport", "-1", "--collision.action", "warn",
             "--tripinfo-output", str(d / "trips.xml"),
             "--tripinfo-output.write-unfinished", "--tripinfo-output.write-undeparted",
             "--summary-output", str(d / "summary.xml"),
-            "--no-step-log", "--no-warnings", "--duration-log.disable",
-        ], check=True)
+            "--no-step-log", "--no-warnings", "--duration-log.disable", *extra,
+        ]
+        if sensor_based:
+            actuated.run(command, plan)
+        else:
+            subprocess.run(command, check=True)
         return {"scale": scale, "seed": seed, **summarise(d)}
 
 
@@ -66,27 +70,7 @@ def summarise(folder):
         "mean_queued_veh": mean([int(s.get("halting")) + int(s.get("waiting")) for s in window]),
         "max_waiting_to_enter": max(int(s.get("waiting")) for s in steps),
         "unfinished": unfinished,
+        "all_delay_s": mean([delay(t) for kind in measured.values() for t in kind]),
         "teleports": int(steps[-1].get("teleports")),
         "collisions": int(steps[-1].get("collisions")),
     }
-
-
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--scales", type=float, nargs="+", default=[0.6, 0.8, 1.0, 1.2, 1.4])
-    p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
-    p.add_argument("--out", default=str(ROOT / "results" / "baseline_provisional.csv"))
-    a = p.parse_args()
-    cases = [(s, k) for s in a.scales for k in a.seeds]
-    with ThreadPoolExecutor(4) as pool:
-        rows = list(pool.map(lambda c: simulate(*c), cases))
-    with open(a.out, "w", newline="") as f:
-        w = csv.DictWriter(f, FIELDS)
-        w.writeheader()
-        w.writerows(rows)
-    for r in rows:
-        print(r)
-
-
-if __name__ == "__main__":
-    main()

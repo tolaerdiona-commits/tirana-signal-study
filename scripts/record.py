@@ -1,5 +1,11 @@
 """Record a few minutes of one simulated run, for the platform's moving map."""
+import shutil
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
+
+import actuated
+import compare
+import simulate
 
 SEED = 1
 BEGIN, LENGTH, EVERY = 2700, 240, 2     # 08:00 to 08:04, one position every 2 s
@@ -87,21 +93,17 @@ def record(net, folder, strategy, bus_priority, scale):
 
 
 def run(folder, strategy, bus_priority, scale, extra_file):
-    """TEMPORARY until scripts/simulate.py lands: the old fixed-time baseline."""
-    import subprocess
-    import make_demand
-    import signals as plans
-    from common import NET, binary
-    if (strategy, bus_priority) != ("fixed", 0):
-        raise SystemExit(f"no way to simulate {strategy} yet")
-    make_demand.write(folder / "v.rou.xml", scale, SEED)
-    make_demand.write_stops(folder / "stops.add.xml")
-    plans.write(folder / "signals.add.xml")
-    subprocess.run([binary("sumo"), "-n", str(NET), "-r", str(folder / "v.rou.xml"), "-a",
-                    f"{folder}/stops.add.xml,{folder}/signals.add.xml,{extra_file}",
-                    "--seed", str(SEED), "--end", str(BEGIN + LENGTH), "--step-length", "1",
-                    "--time-to-teleport", "-1", "--collision.action", "warn",
-                    "--fcd-output", str(folder / "fcd.xml"),
-                    "--device.fcd.begin", str(BEGIN),
-                    "--summary-output", str(folder / "summary.xml"),
-                    "--no-step-log", "--no-warnings"], check=True)
+    if bus_priority:
+        raise SystemExit("compare.plan_for has no bus priority plans yet")
+
+    def keep_summary(run_folder):
+        shutil.copy(run_folder / "summary.xml", folder)
+        return {}
+
+    # Stop after the recorded minutes, and keep the counts instead of the metrics.
+    with patch.object(simulate, "SIM_END", BEGIN + LENGTH), \
+            patch.object(actuated, "SIM_END", BEGIN + LENGTH), \
+            patch.object(simulate, "summarise", keep_summary):
+        simulate.simulate(scale, SEED, compare.plan_for(strategy, scale), extra_files=[extra_file],
+                          extra=["--fcd-output", str(folder / "fcd.xml"),
+                                 "--device.fcd.begin", str(BEGIN)])
