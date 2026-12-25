@@ -169,3 +169,19 @@ def test_reward_weights_match_the_score(net):
         result["all_delay_s"] = sum(delays[w] * (cars[w] + buses[w]) for w in car) / n
         result["bus_delay_s"] = sum(delays[w] * buses[w] for w in car) / sum(buses.values())
         assert total == pytest.approx(simulate.score(result, bus_priority), abs=0.1)
+
+
+def test_corridor_agents_collect_experience():
+    import numpy as np
+
+    import dqn
+    import rl
+    import train_corridor
+
+    networks = {j: dqn.Network([rl.Agent.input_size(j, True, connected=True), 8, 2],
+                               np.random.default_rng(0)) for j in signals.STAGES}
+    played = train_corridor.episode((networks, 0.3, 5, 1.0, True))
+    for j, (states, actions, rewards, discounts, _) in zip(networks, played):
+        assert states.shape == (len(actions), rl.Agent.input_size(j, True, connected=True))
+        assert set(actions) == {0, 1} and rewards.sum() > 0
+        assert 0 < discounts.min() and discounts.max() < 1

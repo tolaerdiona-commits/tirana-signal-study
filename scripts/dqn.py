@@ -48,9 +48,11 @@ class Network:
 
 
 class Learner:
-    def __init__(self, inputs, actions, seed, rate=3e-4, hidden=128, target_every=500):
+    def __init__(self, inputs, actions, seed, rate=3e-4, hidden=128, target_every=500,
+                 dtype=float):
         self.rng = np.random.default_rng(seed)
         self.online = Network([inputs, hidden, hidden, actions], self.rng)
+        self.online.layers = [[p.astype(dtype) for p in layer] for layer in self.online.layers]
         self.target = self.online.copy()
         self.rate, self.target_every, self.steps = rate, target_every, 0
         self.moments = [[[np.zeros_like(p), np.zeros_like(p)] for p in layer]

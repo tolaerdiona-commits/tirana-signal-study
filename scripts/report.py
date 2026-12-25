@@ -22,7 +22,8 @@ PAIRS = [(("fixed_tuned", 0), ("fixed", 0)), (("actuated", 0), ("fixed", 0)),
          (("actuated", 0), ("fixed_tuned", 0)), (("rl_one_junction", 0), ("fixed_tuned", 0)),
          (("rl_one_junction", 0), ("actuated", 0)), (("actuated", 1), ("actuated", 0)),
          (("rl_one_junction", 1), ("rl_one_junction", 0)),
-         (("rl_one_junction", 1), ("actuated", 1))]
+         (("rl_one_junction", 1), ("actuated", 1)), (("rl_corridor", 0), ("fixed_tuned", 0)),
+         (("rl_corridor", 0), ("actuated", 0)), (("rl_corridor", 0), ("rl_one_junction", 0))]
 
 
 def interval(values):

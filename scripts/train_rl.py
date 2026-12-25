@@ -36,11 +36,15 @@ VALIDATION = {"levels": [0.5, 0.7, 1.0], "seeds": [101, 102, 103, 104], "every":
 
 
 def episode(job):
-    """Play one training episode and return its experience."""
+    """Play one training episode with one agent and return its experience."""
     junction, network, scale, seed, explore, bus_priority = job
-    log = []
-    agent = rl.Agent(junction, network, bus_priority, explore, np.random.default_rng(seed), log,
+    agent = rl.Agent(junction, network, bus_priority, explore, np.random.default_rng(seed), [],
                      scale)
+    return play([agent], scale, seed, bus_priority)[0]
+
+
+def play(agents, scale, seed, bus_priority):
+    """Run one training episode and return the experience of each agent."""
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
         make_demand.write(d / "vehicles.rou.xml", scale, seed)
@@ -52,10 +56,13 @@ def episode(job):
                    "--seed", str(seed), "--step-length", "1", "--time-to-teleport", "-1",
                    "--no-step-log", "--no-warnings", "--duration-log.disable"]
         level = min(DEMAND_LEVELS, key=lambda x: abs(x - scale))
-        actuated.run(command, plan_for("actuated", level, bus_priority), [agent], EPISODE_END)
-    s, a, r, g, s2 = zip(*log)
-    return (np.array(s, np.float32), np.array(a), np.array(r, np.float32),
-            np.array(g, np.float32), np.array(s2, np.float32))
+        actuated.run(command, plan_for("actuated", level, bus_priority), agents, EPISODE_END)
+    out = []
+    for agent in agents:
+        s, a, r, g, s2 = zip(*agent.log)
+        out.append((np.array(s, np.float32), np.array(a), np.array(r, np.float32),
+                    np.array(g, np.float32), np.array(s2, np.float32)))
+    return out
 
 
 def evaluate(job):
