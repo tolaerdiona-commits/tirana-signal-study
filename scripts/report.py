@@ -14,7 +14,8 @@ from common import ROOT
 RESULTS = ROOT / "results"
 METRICS = ["car_delay_s", "car_travel_time_s", "bus_delay_s", "all_delay_s", "mean_queued_veh",
            "max_waiting_to_enter"]
-PAIRS = [("fixed_tuned", "fixed"), ("actuated", "fixed"), ("actuated", "fixed_tuned")]
+PAIRS = [("fixed_tuned", "fixed"), ("actuated", "fixed"), ("actuated", "fixed_tuned"),
+         ("rl_one_junction", "fixed_tuned"), ("rl_one_junction", "actuated")]
 
 
 def interval(values):

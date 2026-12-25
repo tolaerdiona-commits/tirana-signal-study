@@ -3,8 +3,8 @@
 A SUMO simulation of three signalised junctions on Tirana's ring road, for comparing
 fixed-time, sensor-based and reinforcement learning signals.
 
-**Status: fixed-time, tuned fixed-time and sensor-based control work. RL and bus priority
-come next. Several inputs are guesses and the model is not validated, so the numbers show
+**Status: fixed-time, tuned fixed-time and sensor-based control work, and RL works at one
+junction. RL at all three junctions and bus priority come next. Several inputs are guesses and the model is not validated, so the numbers show
 how the model behaves, not how much time Tirana would save.**
 
 ![Modelled corridor](network/corridor.png)
@@ -16,6 +16,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest tests
 python scripts/tune.py       # tune the plans for each demand level (slow)
+python scripts/train_rl.py --rounds 120 --run 2   # optional: train the RL agent (45 min)
 python scripts/compare.py    # all runs -> results/runs.csv
 python scripts/report.py     # averages and paired differences
 ```
@@ -29,9 +30,39 @@ python scripts/report.py     # averages and paired differences
 | `fixed` | 120 s cycle, green shared by traffic load, no coordination. An untuned reference, **not** the city's real timings |
 | `fixed_tuned` | Cycle, green shares and offsets tuned by simulation for each demand level |
 | `actuated` | Detectors 40 m before the stop line. A stage ends after a gap in traffic or at its maximum. Maximum cycle and gap time are tuned the same way |
+| `rl_one_junction` | RL at the Elbasan Street junction only (`J3_elbasan`); the other two run `actuated` |
 
 All use the same stages, minimum greens, 3 s yellow and 1 s all-red. Tuning uses seeds 101
 and 102; the comparison uses seeds 1 to 10.
+
+### The RL agent
+
+- A double DQN in plain NumPy (`dqn.py`). After the minimum green it decides every 2 seconds
+  to keep the stage or move to the next one, up to 90 s of green.
+- Its reward is the number of vehicles leaving the junction. Nothing in it protects buses
+  or a single side road.
+- It sees vehicle and queue numbers on the roads around the junction. Actuated control does
+  not have these, so a gain can come from better information as well as from learning.
+- It trains on seeds from 1000 up. The best checkpoint is chosen on seeds 101 to 104, before
+  the comparison seeds are used.
+- There were two training runs. Run 1 (decisions every 5 s, no detector gaps, validated on
+  seeds 101 and 102) came out level with the baselines on validation. The design was then
+  changed, and run 2 is the one compared. Run 1 was never run on the comparison seeds; its
+  training curve is kept but the current code does not reproduce it.
+- One trained agent is compared, so the intervals cover traffic seeds, not the luck of training.
+
+### What the first RL comparison shows
+
+Against `actuated`, over seeds 1 to 10 and all vehicles: RL is 6 to 7% **worse** at scales
+0.4 to 0.6, level at 0.7, 9% better at 0.8 and 12% better at 1.0. Buses are delayed more
+than under `actuated` at every scale.
+
+The gain at 1.0 is a trade. In a separate check on seeds 101 and 102 (not in the result
+files), RL held the ring road green for about 60 s instead of 41 s. Average delay for cars and
+buses entering from G. W. Bush Street rose from about 95 s to about 640 s. Actuated control
+with maximum greens set by hand to 12, 12, 20 and 70 s at this junction also reached a
+similar average (676 and 675 s, RL 696 and 621 s) with a similar side-road penalty. So this
+does not yet show that learning beats a better-tuned conventional controller.
 
 ## What is real and what is estimated
 
@@ -69,7 +100,7 @@ last three commands again.
 measurements. `guess_factor` is 1 in the main comparison; 0.75 and 1.25 are the sensitivity
 check, which changes only the guessed volumes. `summary.csv` and `differences.csv` are
 averages and seed-paired differences with 95% intervals. `results/tuning/` holds every plan
-tried and the plan chosen.
+tried and the plan chosen. `results/rl/` holds the trained agent and the training curves.
 
 ## Sources and licences
 
