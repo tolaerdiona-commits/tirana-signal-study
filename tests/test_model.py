@@ -126,3 +126,46 @@ def test_dqn_learns_a_simple_choice():
         learner.learn((s, a, r, np.zeros(64), s))
     s = np.array([[-0.5], [0.5]])
     assert list(learner.online(s).argmax(1)) == [0, 1]
+
+
+def test_bus_priority_rules(net):
+    """A bus with green may hold it past the maximum; a bus without it ends the stage early."""
+    import actuated
+
+    maximum = [30, 30, 30, 30]
+    tls = next(t for t in net.getTrafficLights() if t.getID() == "J3_elbasan")
+    loops = [["x"]] * 4
+
+    def first_green(served, quiet):
+        j = actuated.Junction(tls, maximum, loops, 3, {"extend": 10, "early": True})
+        light = next(i for i, c in enumerate(j.states[0]) if (c == "G") == served)
+        seconds = 0
+        while j.part == 0:
+            j.step({"x": quiet}, [light])
+            seconds += j.part == 0
+        return seconds
+
+    assert first_green(True, 0) == 40
+    assert first_green(False, 0) == signals.MIN_GREEN
+
+
+def test_reward_weights_match_the_score(net):
+    """Summed over the expected vehicles, weight x delay is proportional to the score."""
+    import rl
+
+    delays = {way: 10.0 * k for k, way in enumerate(ENTRIES.values(), 1)}
+    for bus_priority in (False, True):
+        car, bus = rl.weights(net, 0.7, bus_priority)
+        cars = dict.fromkeys(car, 0.0)
+        for edges, flow in make_demand.car_flows(net):
+            cars[edges[0].split("#")[0]] += 0.7 * flow
+        buses = dict.fromkeys(car, 0.0)
+        for b in make_demand.read("buses.csv"):
+            if 0 <= int(b["time_s"]) - rl.START_CLOCK < rl.DEMAND_END:
+                buses[b["from_way"]] += 3600 / rl.DEMAND_END
+        n = sum(cars.values()) + sum(buses.values())
+        total = sum(delays[w] * (cars[w] * car[w] + buses[w] * bus[w]) for w in car) / n
+        result = {f"delay_{k}_s": delays[w] for k, w in ENTRIES.items()}
+        result["all_delay_s"] = sum(delays[w] * (cars[w] + buses[w]) for w in car) / n
+        result["bus_delay_s"] = sum(delays[w] * buses[w] for w in car) / sum(buses.values())
+        assert total == pytest.approx(simulate.score(result, bus_priority), abs=0.1)

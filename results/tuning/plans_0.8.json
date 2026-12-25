@@ -4,7 +4,7 @@
   "weights": {
    "J1_boulevard": [
     1.0,
-    0.8,
+    1.0,
     1.0
    ],
    "J2_church": [
@@ -15,20 +15,73 @@
    "J3_elbasan": [
     1.0,
     1.0,
-    1.0,
-    1.25
+    0.8,
+    1.0
    ]
   },
   "offsets": {
    "J1_boulevard": 0,
-   "J2_church": 20,
-   "J3_elbasan": 20
+   "J2_church": 33,
+   "J3_elbasan": 17
   },
   "cycle": 110
  },
  "actuated": {
   "type": "actuated",
-  "max_cycle": 100,
-  "max_gap": 3
+  "max_greens": {
+   "J1_boulevard": [
+    12,
+    11,
+    65
+   ],
+   "J2_church": [
+    61,
+    17,
+    15
+   ],
+   "J3_elbasan": [
+    12,
+    12,
+    16,
+    62
+   ]
+  },
+  "max_gap": 4
+ },
+ "actuated_bus": {
+  "type": "actuated",
+  "max_greens": {
+   "J1_boulevard": [
+    12,
+    11,
+    65
+   ],
+   "J2_church": [
+    61,
+    17,
+    15
+   ],
+   "J3_elbasan": [
+    12,
+    12,
+    16,
+    62
+   ]
+  },
+  "max_gap": 4,
+  "bus": {
+   "J1_boulevard": {
+    "extend": 0,
+    "early": false
+   },
+   "J2_church": {
+    "extend": 0,
+    "early": false
+   },
+   "J3_elbasan": {
+    "extend": 0,
+    "early": false
+   }
+  }
  }
 }

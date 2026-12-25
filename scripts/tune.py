@@ -1,47 +1,67 @@
 """Tune the fixed-time and actuated plans separately for each demand level.
 
 Tuning uses its own random seeds, never the ones used for the comparison. The objective is
-average delay over all vehicles.
+`simulate.score`, the same one the RL agent is trained and chosen for.
 
 Fixed-time: try cycle lengths, then improve offsets and green shares one at a time.
-Actuated: try every combination of maximum cycle and gap time.
+Actuated: try every combination of maximum cycle and gap time, then improve the maximum green
+of each stage and the gap one at a time, twice over. No maximum exceeds the RL agent's 90 s.
+Actuated with bus priority: the actuated plan, trying every combination of the priority rules
+at one junction after another, twice over. Having no priority at a junction is one option.
 
-Usage: python scripts/tune.py [--scales 0.6 1.0]
+The search uses two seeds. Its five best plans are then run on four seeds to pick the winner.
+The bus priority search is short and uses the four seeds throughout.
+
+Usage: python scripts/tune.py [--scales 0.6 1.0] [--bus-only]
+With --bus-only the other plans are kept and only the bus priority rules are tuned again.
 """
 import argparse
 import copy
 import csv
 import json
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
-from common import DEMAND_LEVELS, ROOT
-from signals import STAGES, greens
-from simulate import simulate
+import sumolib
 
-TUNING_SEEDS = [101, 102]
+from common import DEMAND_LEVELS, NET, ROOT
+from rl import MAX_GREEN
+from signals import PEDESTRIAN, STAGES, greens, min_green, stage_greens
+from simulate import score, simulate
+
+SEARCH_SEEDS = [101, 102]
+FINAL_SEEDS = [101, 102, 103, 104]
+FINALISTS = 5
 CYCLES = [70, 80, 90, 100, 120, 140, 160]
 MAX_CYCLES = [80, 100, 120, 150]
 GAPS = [2, 3, 4]
 
 
-def score(job):
+def evaluate(job):
     scale, seed, plan = job
-    return simulate(scale, seed, plan)["all_delay_s"]
+    return score(simulate(scale, seed, plan), bool(plan.get("bus")))
 
 
 class Search:
     def __init__(self, pool, scale, log):
         self.pool, self.scale, self.log = pool, scale, log
+        self.tried = {}  # plan as text -> mean score on the search seeds
 
-    def best(self, plans):
-        jobs = [(self.scale, s, p) for p in plans for s in TUNING_SEEDS]
-        values = list(self.pool.map(score, jobs))
-        n = len(TUNING_SEEDS)
+    def best(self, plans, seeds=SEARCH_SEEDS):
+        jobs = [(self.scale, s, p) for p in plans for s in seeds]
+        values = list(self.pool.map(evaluate, jobs))
+        n = len(seeds)
         means = [sum(values[i * n:(i + 1) * n]) / n for i in range(len(plans))]
-        self.log.extend({"scale": self.scale, "delay_s": round(m, 1), "plan": json.dumps(p)}
-                        for m, p in zip(means, plans))
+        for mean, plan in zip(means, plans):
+            text = json.dumps(plan)
+            self.log.append({"scale": self.scale, "seeds": n, "score_s": round(mean, 1),
+                             "plan": text})
+            self.tried[text] = mean
         i = min(range(len(plans)), key=means.__getitem__)
         return means[i], plans[i]
+
+    def final(self):
+        leaders = sorted(self.tried, key=self.tried.get)[:FINALISTS]
+        return self.best([json.loads(p) for p in leaders], FINAL_SEEDS)
 
 
 def valid(plan):
@@ -78,34 +98,87 @@ def tune_fixed(search):
         found, candidate = search.best(options)
         if found < value:
             value, plan = found, candidate
-    return value, plan
+    return search.final()
 
 
 def tune_actuated(search):
-    return search.best([{"type": "actuated", "max_cycle": c, "max_gap": g}
-                        for c in MAX_CYCLES for g in GAPS])
+    value, plan = search.best([{"type": "actuated", "max_cycle": c, "max_gap": g}
+                               for c in MAX_CYCLES for g in GAPS])
+    net = sumolib.net.readNet(str(NET), withPrograms=True)
+    maximum = {j: [min(MAX_GREEN, g) if s["watch"] else PEDESTRIAN
+                   for g, s in zip(green, STAGES[j])]
+               for j, green in stage_greens(net, plan).items()}
+    plan = {"type": "actuated", "max_greens": maximum, "max_gap": plan["max_gap"]}
+    for _ in range(2):
+        for j, stages in STAGES.items():
+            for i, stage in enumerate(stages):
+                if not stage["watch"]:
+                    continue
+                now = plan["max_greens"][j][i]
+                options = []
+                for new in {max(min_green(stage), round(now * 0.7)),
+                            min(MAX_GREEN, max(now + 4, round(now * 1.4)))} - {now}:
+                    options.append(copy.deepcopy(plan))
+                    options[-1]["max_greens"][j][i] = new
+                found, candidate = search.best(options)
+                if found < value:
+                    value, plan = found, candidate
+        found, candidate = search.best([{**plan, "max_gap": plan["max_gap"] + d}
+                                        for d in (-1, 1)])
+        if found < value:
+            value, plan = found, candidate
+    return search.final()
+
+
+def tune_bus(search, plan):
+    rules = [{"extend": x, "early": e} for x in (0, 10, 20) for e in (False, True)]
+    value, plan = search.best([{**plan, "bus": {j: rules[0] for j in STAGES}}], FINAL_SEEDS)
+    for _ in range(2):
+        for j in STAGES:
+            options = [{**plan, "bus": {**plan["bus"], j: r}} for r in rules]
+            options = [o for o in options if json.dumps(o) not in search.tried]
+            if not options:
+                continue
+            found, candidate = search.best(options, FINAL_SEEDS)
+            if found < value:
+                value, plan = found, candidate
+    return value, plan
+
+
+def tune(pool, scale, bus_only=False):
+    folder = ROOT / "results" / "tuning"
+    if bus_only:
+        plans = json.loads((folder / f"plans_{scale}.json").read_text())
+        with open(folder / f"trials_{scale}.csv") as f:
+            log = [r for r in csv.DictReader(f) if '"bus"' not in r["plan"]]
+    else:
+        log, plans = [], {}
+        tune_without_bus(pool, scale, log, plans)
+    value, plans["actuated_bus"] = tune_bus(Search(pool, scale, log), plans["actuated"])
+    print(scale, "actuated_bus", round(value, 1), plans["actuated_bus"]["bus"], flush=True)
+    (folder / f"plans_{scale}.json").write_text(json.dumps(plans, indent=1) + "\n")
+    with open(folder / f"trials_{scale}.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, list(log[0]))
+        w.writeheader()
+        w.writerows(log)
+
+
+def tune_without_bus(pool, scale, log, plans):
+    value, plans["fixed_tuned"] = tune_fixed(Search(pool, scale, log))
+    print(scale, "fixed_tuned", round(value, 1), plans["fixed_tuned"], flush=True)
+    value, plans["actuated"] = tune_actuated(Search(pool, scale, log))
+    print(scale, "actuated", round(value, 1), plans["actuated"], flush=True)
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--scales", type=float, nargs="+", default=DEMAND_LEVELS)
+    p.add_argument("--bus-only", action="store_true")
     p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
-    folder = ROOT / "results" / "tuning"
-    folder.mkdir(exist_ok=True)
-    with ProcessPoolExecutor(a.workers) as pool:
-        for scale in a.scales:
-            log = []
-            search = Search(pool, scale, log)
-            plans = {}
-            for name, tune in (("fixed_tuned", tune_fixed), ("actuated", tune_actuated)):
-                value, plans[name] = tune(search)
-                print(scale, name, round(value, 1), plans[name], flush=True)
-            (folder / f"plans_{scale}.json").write_text(json.dumps(plans, indent=1) + "\n")
-            with open(folder / f"trials_{scale}.csv", "w", newline="") as f:
-                w = csv.DictWriter(f, ["scale", "delay_s", "plan"])
-                w.writeheader()
-                w.writerows(log)
+    (ROOT / "results" / "tuning").mkdir(exist_ok=True)
+    with ProcessPoolExecutor(a.workers) as pool, ThreadPoolExecutor(len(a.scales)) as threads:
+        list(threads.map(lambda scale: tune(pool, scale, a.bus_only), a.scales))
 
 
 if __name__ == "__main__":

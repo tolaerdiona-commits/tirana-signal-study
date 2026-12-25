@@ -8,6 +8,11 @@ fixed-time plan.
 Written here instead of using SUMO's own actuated logic, because SUMO ignores lanes that
 lead onto the short bridges inside a junction, and because the RL agent will switch the
 same stages in the same way.
+
+Bus priority (plan["bus"], set per junction) uses standard rules. A bus near the signal, with no stop left
+before it, asks for its green. If it has green, the stage may run up to `extend` seconds past
+its maximum. If not and `early` is set, the running stage ends at its minimum green.
+Stage order, minimum greens and the pedestrian stage never change.
 """
 import os
 
@@ -18,6 +23,7 @@ import traci.constants as tc
 from common import NET, SIM_END
 from signals import ALL_RED, PEDESTRIAN, STAGES, YELLOW, min_green, program, stage_greens
 
+BUS_RANGE = 80  # metres before the signal where a bus is noticed: ASSUMPTION
 SETBACK = 40  # metres from stop line to detector, as in Syla and Lala (2026)
 
 # Where the setback does not fit: approach -> (road, lanes or None for all, metres from its end)
@@ -50,16 +56,43 @@ def write_detectors(target):
         f.write("</additional>\n")
 
 
+class Buses:
+    """Buses asking for a green, as a radio or GPS link from each bus would report them."""
+
+    def __init__(self):
+        self.known = set()
+
+    def asking(self):
+        """{junction: [signal index of each bus near its next signal]}"""
+        self.known.update(v for v in traci.simulation.getDepartedIDList() if v.startswith("bus"))
+        self.known.difference_update(traci.simulation.getArrivedIDList())
+        out = {}
+        for bus in self.known:
+            ahead = traci.vehicle.getNextTLS(bus)
+            if not ahead or ahead[0][2] > BUS_RANGE:
+                continue
+            name, index, distance, _ = ahead[0]
+            stops = traci.vehicle.getStops(bus, 1)
+            if stops:
+                edge, lane = stops[0].lane.rsplit("_", 1)
+                to_stop = traci.vehicle.getDrivingDistance(bus, edge, stops[0].endPos, int(lane))
+                if stops[0].arrival >= 0 or 0 <= to_stop < distance:
+                    continue
+            out.setdefault(name, []).append(index)
+        return out
+
+
 class Junction:
     """Steps one controller through its stages, one second at a time."""
 
-    def __init__(self, tls, maximum, loops, max_gap):
+    def __init__(self, tls, maximum, loops, max_gap, bus=None):
         self.name = tls.getID()
         self.states = [s for _, s in program(tls, STAGES[self.name], maximum)]
         self.maximum, self.loops, self.max_gap = maximum, loops, max_gap
+        self.bus = bus or {"extend": 0, "early": False}
         self.stage, self.part, self.elapsed = 0, 0, 0  # part: 0 green, 1 yellow, 2 all-red
 
-    def finished(self, quiet):
+    def finished(self, quiet, asking):
         if self.part:
             return self.elapsed >= (YELLOW, ALL_RED)[self.part - 1]
         stage = STAGES[self.name][self.stage]
@@ -67,12 +100,21 @@ class Junction:
             return self.elapsed >= PEDESTRIAN
         if self.elapsed < min_green(stage):
             return False
+        served = [self.states[3 * self.stage][index] == "G" for index in asking]
+        if any(served) and self.bus["extend"]:
+            return self.elapsed >= self.maximum[self.stage] + self.bus["extend"]
+        if served and not any(served) and self.bus["early"]:
+            return True
         gap = min(quiet[loop] for loop in self.loops[self.stage])
         return gap >= self.max_gap or self.elapsed >= self.maximum[self.stage]
 
-    def step(self, quiet):
-        """Advance one second. `quiet` maps detector to seconds since its last vehicle."""
-        if self.finished(quiet):
+    def step(self, quiet, asking=()):
+        """Advance one second.
+
+        `quiet` maps detector to seconds since its last vehicle; `asking` lists the signal
+        indices of buses asking for a green.
+        """
+        if self.finished(quiet, asking):
             self.elapsed = 0
             self.part = (self.part + 1) % 3
             if self.part == 0:
@@ -84,7 +126,7 @@ class Junction:
 def run(command, plan, agents=(), end=SIM_END):
     """Run SUMO with every junction stepped from here.
 
-    `agents` are controllers with a `name`, `start()` and `step(quiet)`, replacing the
+    `agents` are controllers with a `name`, `start()` and `step(quiet, asking)`, replacing the
     actuated logic at the junction they are named after.
     """
     net = sumolib.net.readNet(str(NET), withPrograms=True)
@@ -94,7 +136,8 @@ def run(command, plan, agents=(), end=SIM_END):
         if tls.getID() not in controllers:
             loops = [[name for a in stage["watch"] for name, _, _ in detector_lanes(net, a)]
                      for stage in STAGES[tls.getID()]]
-            controllers[tls.getID()] = Junction(tls, maximum[tls.getID()], loops, plan["max_gap"])
+            controllers[tls.getID()] = Junction(tls, maximum[tls.getID()], loops, plan["max_gap"],
+                                                 plan.get("bus", {}).get(tls.getID()))
     with open(os.devnull, "w") as quiet_output:
         traci.start(command, stdout=quiet_output)
     try:
@@ -103,11 +146,13 @@ def run(command, plan, agents=(), end=SIM_END):
         for agent in agents:
             agent.start()
         shown = {}
+        buses = Buses() if plan.get("bus") else None
         while traci.simulation.getTime() < end and traci.simulation.getMinExpectedNumber() > 0:
             quiet = {k: v[tc.LAST_STEP_TIME_SINCE_DETECTION]
                      for k, v in traci.inductionloop.getAllSubscriptionResults().items()}
+            asking = buses.asking() if buses else {}
             for name, controller in controllers.items():
-                state = controller.step(quiet)
+                state = controller.step(quiet, asking.get(name, ()))
                 if shown.get(name) != state:
                     traci.trafficlight.setRedYellowGreenState(name, state)
                     shown[name] = state

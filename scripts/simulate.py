@@ -9,7 +9,8 @@ import dqn
 import make_demand
 import rl
 import signals
-from common import MEASURE, NET, ROOT, SIM_END, WARMUP, binary
+from common import ENTRIES, MEASURE, NET, ROOT, SIM_END, WARMUP, binary
+
 
 def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=()):
     """One run. Same scale and seed means the same vehicles, whatever the plan.
@@ -39,7 +40,7 @@ def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=())
         if sensor_based:
             agents = []
             if plan["type"] == "rl":
-                agents = [rl.Agent(j, dqn.Network.load(ROOT / path))
+                agents = [rl.Agent(j, dqn.Network.load(ROOT / path), bool(plan.get("bus")))
                           for j, path in plan["agents"].items()]
             actuated.run(command, plan, agents)
         else:
@@ -52,15 +53,33 @@ def delay(trip):
     return float(trip.get("timeLoss")) + float(trip.get("departDelay"))
 
 
+def score(result, bus_priority):
+    """The number every strategy is tuned to make small.
+
+    Without bus priority: the mean of (average delay over all vehicles) and (average of the
+    seven entry roads' average delays), so a quiet side street counts as much as the ring
+    road in the second half. With bus priority, average bus delay is a third equal part.
+    """
+    roads = [result[f"delay_{name}_s"] for name in ENTRIES]
+    parts = [result["all_delay_s"], sum(roads) / len(roads)]
+    if bus_priority:
+        parts.append(result["bus_delay_s"])
+    return round(sum(parts) / len(parts), 1)
+
+
 def summarise(folder):
     trips = ET.parse(folder / "trips.xml").getroot().findall("tripinfo")
     measured = {"car": [], "bus": []}
+    by_road = {way: [] for way in ENTRIES.values()}
+    routes = ET.parse(folder / "vehicles.rou.xml").getroot().findall("vehicle")
+    first = {v.get("id"): v.find("route").get("edges").split()[0].split("#")[0] for v in routes}
     unfinished = 0
     for t in trips:
         depart = float(t.get("depart"))
         due = (depart if depart >= 0 else SIM_END) - float(t.get("departDelay"))
         if WARMUP <= due < WARMUP + MEASURE:
             measured["bus" if t.get("vType") == "bus" else "car"].append(t)
+            by_road[first[t.get("id")]].append(delay(t))
             unfinished += float(t.get("arrival")) < 0
     steps = ET.parse(folder / "summary.xml").getroot().findall("step")
     window = [s for s in steps if WARMUP <= float(s.get("time")) < WARMUP + MEASURE]
@@ -79,4 +98,5 @@ def summarise(folder):
         "all_delay_s": mean([delay(t) for kind in measured.values() for t in kind]),
         "teleports": int(steps[-1].get("teleports")),
         "collisions": int(steps[-1].get("collisions")),
+        **{f"delay_{name}_s": mean(by_road[way]) for name, way in ENTRIES.items()},
     }

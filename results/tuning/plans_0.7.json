@@ -3,8 +3,8 @@
   "type": "fixed",
   "weights": {
    "J1_boulevard": [
+    1.25,
     1.0,
-    0.8,
     1.0
    ],
    "J2_church": [
@@ -15,7 +15,7 @@
    "J3_elbasan": [
     1.0,
     1.0,
-    1.0,
+    0.8,
     1.0
    ]
   },
@@ -28,7 +28,60 @@
  },
  "actuated": {
   "type": "actuated",
-  "max_cycle": 100,
+  "max_greens": {
+   "J1_boulevard": [
+    12,
+    11,
+    65
+   ],
+   "J2_church": [
+    85,
+    12,
+    15
+   ],
+   "J3_elbasan": [
+    24,
+    12,
+    16,
+    44
+   ]
+  },
   "max_gap": 3
+ },
+ "actuated_bus": {
+  "type": "actuated",
+  "max_greens": {
+   "J1_boulevard": [
+    12,
+    11,
+    65
+   ],
+   "J2_church": [
+    85,
+    12,
+    15
+   ],
+   "J3_elbasan": [
+    24,
+    12,
+    16,
+    44
+   ]
+  },
+  "max_gap": 3,
+  "bus": {
+   "J1_boulevard": {
+    "extend": 0,
+    "early": false
+   },
+   "J2_church": {
+    "extend": 0,
+    "early": false
+   },
+   "J3_elbasan": {
+    "extend": 0,
+    "early": false
+   }
+  }
  }
 }
