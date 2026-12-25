@@ -20,7 +20,7 @@ def test_packed_numbers_survive():
 def test_runs_are_unique_and_complete():
     runs = build_platform.read_runs()
     assert runs
-    assert all(r["strategy"] in ("fixed", "fixed_tuned", "actuated", "rl_one_junction", "rl") for r in runs)
+    assert all(r["strategy"] in compare.STRATEGIES for r in runs)
 
 
 def test_input_table_comes_from_readme():

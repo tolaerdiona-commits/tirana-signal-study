@@ -13,8 +13,9 @@ const platform = (() => {
     fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair comparison for the smarter strategies.", noBus: true },
     actuated: { name: "Sensor-based", about: "Detectors before the stop line hold a green while cars keep arriving and end it after a gap or at a maximum time.", planned: true },
     rl_one_junction: { name: "RL at one junction", about: "Reinforcement learning (RL) controls the Elbasan Street junction only. The other two junctions use sensor-based control.",
-      caution: "RL here controls one junction only, and each version was trained once, so the intervals do not cover the luck of training. It does not beat well-tuned sensor-based control: average car delay is higher at most traffic levels and never clearly lower. With bus priority, RL cuts bus delay only at 80% and 100% traffic, and car delay rises. An earlier comparison showed a gain for RL; it was replaced because the sensor-based signals were tuned less finely and side streets were not counted." },
-    rl: { name: "RL at all junctions", about: "A program that learned when to switch the lights by trial and error in the simulator controls all three junctions.", planned: true },
+      caution: "RL at one junction: each version was trained once, so the intervals do not cover the luck of training. It does not beat well-tuned sensor-based control: average car delay is higher at most traffic levels and never clearly lower. With bus priority, RL cuts bus delay only at 80% and 100% traffic, and car delay rises. An earlier comparison showed a gain for RL; it was replaced because the sensor-based signals were tuned less finely and side streets were not counted." },
+    rl_corridor: { name: "RL at all junctions", about: "Reinforcement learning (RL) controls all three junctions, with one program each that learned by trial and error in the simulator.",
+      caution: "RL at all three junctions does worse than sensor-based control on average car delay at every traffic level, and three separate training runs agree. Buses wait less only at 100% traffic. These are simple programs that each learned for their own junction only, so this does not show that no RL method could do better.", planned: true },
   };
   const METRICS = {
     car_delay_s: { name: "Average car delay", unit: "s" },
@@ -139,7 +140,7 @@ const platform = (() => {
     const probe = make("i");
     document.body.append(probe);
     const css = getComputedStyle(document.documentElement);
-    for (const k of ["land", "sea", "ink", "soft", "line", "mark", "green", "building", "street", "road", "buslane", "bus", "go", "wait", "stop", "fixed", "fixed_tuned", "actuated", "rl_one_junction", "rl"]) {
+    for (const k of ["land", "sea", "ink", "soft", "line", "mark", "green", "building", "street", "road", "buslane", "bus", "go", "wait", "stop", "fixed", "fixed_tuned", "actuated", "rl_one_junction", "rl_corridor"]) {
       probe.style.color = "";
       probe.style.color = css.getPropertyValue(`--${k}`);
       colours[k] = getComputedStyle(probe).color;
@@ -272,7 +273,7 @@ const platform = (() => {
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const PRINT = { ink: "#13242e", soft: "#50626b", line: "#d5d9cc", land: "#ffffff", fixed: "#66757c", fixed_tuned: "#257de0", actuated: "#f47230", rl_one_junction: "#00b894", rl: "#13242e" };
+  const PRINT = { ink: "#13242e", soft: "#50626b", line: "#d5d9cc", land: "#ffffff", fixed: "#66757c", fixed_tuned: "#257de0", actuated: "#f47230", rl_one_junction: "#00b894", rl_corridor: "#13242e" };
 
   function swatch(s, b, col, width = 28) {
     const e = svg("svg", { width, height: 12, "aria-hidden": "true" });
