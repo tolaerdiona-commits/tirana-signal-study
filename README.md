@@ -3,8 +3,8 @@
 A SUMO simulation of three signalised junctions on Tirana's ring road, for comparing
 fixed-time, sensor-based and reinforcement learning signals.
 
-**Status: fixed-time, tuned fixed-time and sensor-based control work, and RL works at one
-junction, with and without bus priority. RL at all three junctions comes next. Several inputs are guesses and the model is not validated, so the numbers show
+**Status: fixed-time, tuned fixed-time and sensor-based control work, RL at one
+junction works with and without bus priority, and RL at all three junctions without it. Several inputs are guesses and the model is not validated, so the numbers show
 how the model behaves, not how much time Tirana would save.**
 
 ![Modelled corridor](network/corridor.png)
@@ -18,6 +18,7 @@ python -m pytest tests
 python scripts/tune.py       # tune the plans for each demand level (about 75 min)
 python scripts/train_rl.py --run 3                  # train the RL agents (about an hour each)
 python scripts/train_rl.py --run 4 --bus-priority
+python scripts/train_corridor.py --run 1           # and --run 2, --run 3
 python scripts/compare.py    # all runs -> results/runs.csv (about 30 min)
 python scripts/report.py     # averages and paired differences
 ```
@@ -32,6 +33,7 @@ python scripts/report.py     # averages and paired differences
 | `fixed_tuned` | Cycle, green shares and offsets tuned by simulation for each demand level |
 | `actuated` | Detectors 40 m before the stop line. A stage ends after a gap in traffic or at its maximum. The maximum green of every stage and the gap time are tuned for each demand level |
 | `rl_one_junction` | RL at the Elbasan Street junction only (`J3_elbasan`); the other two run `actuated` |
+| `rl_corridor` | RL at all three junctions, one agent each |
 
 All use the same stages, minimum greens, 3 s yellow and 1 s all-red. Tuning uses seeds 101
 to 104; the comparison uses seeds 1 to 10.
@@ -67,6 +69,12 @@ RL sees the same requests. Fixed-time control has no bus priority.
   the first comparison. Each version was trained once, so the intervals cover traffic seeds,
   not the luck of training.
 
+For `rl_corridor` (`train_corridor.py`) three agents train together, each with its own network
+and a reward for its own junction only. Each also sees which stage the other two junctions are
+in. Half of the exploring moves follow the actuated gap rule, and there are two learning steps
+per decision. It was trained three times, 480 simulated runs each. `runs.csv` holds training
+run 1, which was best on validation; `results/rl_repeats.csv` holds all three.
+
 ## What the results show so far
 
 Average over seeds 1 to 10, `rl_one_junction` against `actuated`, no bus priority:
@@ -91,9 +99,32 @@ Average over seeds 1 to 10, `rl_one_junction` against `actuated`, no bus priorit
 - The RL agent with bus priority is worse on its goal than actuated control at every scale.
   It cuts bus delay only at 0.8 and 1.0, while average delay rises by 27 and 28%.
 
-In 1 of the 510 runs (`fixed_tuned`, guess factor 1.25, scale 1.0, seed 2) queues blocked the
-junctions and traffic never cleared. Its delay is only a lower bound, so do not quote averages
-for that case. `locked_runs` marks it in the summary files.
+### RL at all three junctions
+
+| Scale | Actuated, s | RL corridor, s | Minus actuated, s (95% interval) | Three training runs, s |
+| --- | --- | --- | --- | --- |
+| 0.4 | 41.3 | 50.4 | 9.1 (7.9 to 10.2) | 50.4, 49.5, 51.2 |
+| 0.5 | 44.8 | 54.9 | 10.2 (9.1 to 11.2) | 54.9, 53.9, 54.9 |
+| 0.6 | 53.5 | 64.3 | 10.8 (9.6 to 12.0) | 64.3, 65.1, 68.0 |
+| 0.7 | 89.5 | 134.3 | 44.8 (33.4 to 56.2) | 134.3, 142.4, 157.7 |
+| 0.8 | 211.0 | 273.6 | 62.6 (51.6 to 73.5) | 273.6, 272.8, 278.8 |
+| 1.0 | 619.6 | 819.3 | 199.6 (179.8 to 219.5) | 819.3, 761.5, 814.6 |
+
+- **RL at all three junctions is worse than actuated control at every level**, by 20 to 50% on
+  average delay. It is also worse than `fixed_tuned` at every level, and worse than RL at one
+  junction. All three training runs agree, so this is not one unlucky run.
+- Bus delay is higher at 0.4 to 0.7 and lower only at 1.0 (83 s against 160 s).
+- Most of the loss is on Bajram Curri. At 0.7 its average delay is 281 s, against 153 s with
+  actuated control. A check halfway through training showed the queue growing when the RL
+  agent ran at the Boulevard or the church bridge alone, but not at Elbasan Street alone.
+- This is a result about these agents: simple, independent, trained on 480 runs, with a reward
+  for their own junction only. It does not show that no RL method could do better.
+
+### Runs where traffic locked up
+
+In 2 of the 600 runs queues blocked the junctions and traffic never cleared: `fixed_tuned`
+(guess factor 1.25, scale 1.0) and `rl_corridor` (guess factor 1.25, scale 0.7). Their delay is
+only a lower bound, so do not quote averages for those two cases. `locked_runs` marks them.
 
 An earlier comparison gave RL a 12% gain at scale 1.0. That was against actuated control tuned
 less finely, and for a goal that ignored side streets. It is kept, with the reasons for the

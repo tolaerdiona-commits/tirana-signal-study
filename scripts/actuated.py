@@ -144,7 +144,11 @@ def run(command, plan, agents=(), end=SIM_END):
         for loop in traci.inductionloop.getIDList():
             traci.inductionloop.subscribe(loop, [tc.LAST_STEP_TIME_SINCE_DETECTION])
         for agent in agents:
+            agent.others = [controllers[j] for j in STAGES if j != agent.name]
             agent.start()
+        for agent in agents:
+            if agent.log is not None:
+                agent.watch_exits()
         shown = {}
         buses = Buses() if plan.get("bus") else None
         while traci.simulation.getTime() < end and traci.simulation.getMinExpectedNumber() > 0:

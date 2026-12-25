@@ -40,7 +40,8 @@ def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=())
         if sensor_based:
             agents = []
             if plan["type"] == "rl":
-                agents = [rl.Agent(j, dqn.Network.load(ROOT / path), bool(plan.get("bus")))
+                agents = [rl.Agent(j, dqn.Network.load(ROOT / path), bool(plan.get("bus")),
+                                   connected=len(plan["agents"]) > 1)
                           for j, path in plan["agents"].items()]
             actuated.run(command, plan, agents)
         else:
