@@ -9,11 +9,11 @@ const platform = (() => {
   };
 
   const STRATEGIES = {
-    fixed: { name: "Fixed-time, untuned", about: "Green times never change. A simple reference plan made for this study, not the city's real signal timing.", planned: true },
-    fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair comparison for the smarter strategies." },
+    fixed: { name: "Fixed-time, untuned", about: "Green times never change. A simple reference plan made for this study, not the city's real signal timing.", noBus: true, planned: true },
+    fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair comparison for the smarter strategies.", noBus: true },
     actuated: { name: "Sensor-based", about: "Detectors before the stop line hold a green while cars keep arriving and end it after a gap or at a maximum time.", planned: true },
     rl_one_junction: { name: "RL at one junction", about: "Reinforcement learning (RL) controls the Elbasan Street junction only. The other two junctions use sensor-based control.",
-      caution: "RL here controls one junction only, and one trained agent was tested. In heavy traffic it keeps the ring road green for longer: average car delay falls, but buses, and cars from G. W. Bush Street, wait longer than with sensor-based control. In a separate check, sensor-based control with green times set by hand reached a similar average, so this does not show that learning is better." },
+      caution: "RL here controls one junction only, and each version was trained once, so the intervals do not cover the luck of training. It does not beat well-tuned sensor-based control: average car delay is higher at most traffic levels and never clearly lower. With bus priority, RL cuts bus delay only at 80% and 100% traffic, and car delay rises. An earlier comparison showed a gain for RL; it was replaced because the sensor-based signals were tuned less finely and side streets were not counted." },
     rl: { name: "RL at all junctions", about: "A program that learned when to switch the lights by trial and error in the simulator controls all three junctions.", planned: true },
   };
   const METRICS = {
@@ -48,11 +48,11 @@ const platform = (() => {
 
   /* ---------- controls ---------- */
   function choices(box, name, options, current, onpick) {
-    box.replaceChildren(...options.map(({ value, text, none }) => {
+    box.replaceChildren(...options.map(({ value, text, none, why }) => {
       const input = make("input", { type: "radio", name, id: `${name}-${value}`, checked: value === current });
       input.onchange = () => onpick(value);
       const words = make("span", {}, text);
-      if (none) words.append(make("small", {}, "No results yet"));
+      if (none) words.append(make("small", {}, why || "No results yet"));
       return make("label", { className: none ? "none" : "" }, input, words);
     }));
   }
@@ -62,9 +62,16 @@ const platform = (() => {
     choices($("strategies"), "strategy", listed.map((s) => ({ value: s, text: STRATEGIES[s].name, none: !runs.some((r) => r.strategy === s) })),
       pick.strategy, (v) => { pick.strategy = v; refresh(); });
     choices($("scales"), "scale", scales().map((v) => ({ value: v, text: percent(v) })), pick.scale, (v) => { pick.scale = v; refresh(); });
-    choices($("buses"), "bus", [0, 1].map((v) => ({ value: v, text: v ? "On" : "Off", none: !select(pick.strategy, v).length })),
+    choices($("buses"), "bus", [0, 1].map((v) => ({ value: v, text: v ? "On" : "Off", none: !select(pick.strategy, v).length, why: v && STRATEGIES[pick.strategy].noBus ? "Not possible" : "" })),
       pick.bus, (v) => { pick.bus = v; refresh(); });
-    $("about").textContent = STRATEGIES[pick.strategy].about;
+    $("about").textContent = STRATEGIES[pick.strategy].about + (sameAsWithout() ? " At this traffic level, tuning chose no bus priority rule, so everything is the same as without it." : "");
+  }
+
+  /* True when switching bus priority on changed nothing in any run at this traffic level. */
+  function sameAsWithout() {
+    const on = pick.bus && pick.strategy === "actuated" ? select(pick.strategy, 1, pick.scale) : [];
+    const off = select(pick.strategy, 0, pick.scale);
+    return on.length > 0 && on.every((r) => { const q = off.find((o) => o.seed === r.seed); return q && Object.keys(METRICS).every((k) => q[k] === r[k]); });
   }
 
   function refresh() {
@@ -78,7 +85,7 @@ const platform = (() => {
     $("nowtitle").textContent = `${label(pick.strategy, pick.bus)} at ${percent(pick.scale)} traffic`;
     $("figures").replaceChildren(...Object.entries(METRICS).map(([k, m]) => {
       const box = make("div", {}, make("dt", {}, m.name));
-      if (!here.length) return box.append(make("dd", { className: "small" }, "No results yet")), box;
+      if (!here.length) return box.append(make("dd", { className: "small" }, pick.bus && STRATEGIES[pick.strategy].noBus ? "Not possible" : "No results yet")), box;
       const xs = here.map((r) => r[k]);
       box.append(make("dd", { className: "big" }, show(mean(xs)), make("span", {}, ` ${m.unit === "s" ? "s" : "veh."}`)),
         make("dd", { className: "small" }, xs.length > 1 ? `Between ${show(Math.min(...xs))} and ${show(Math.max(...xs))} over ${xs.length} runs` : "One run"));
@@ -102,6 +109,7 @@ const platform = (() => {
     $("player").hidden = false;
     for (const id of ["play", "time", "speed"]) $(id).disabled = !player.data;
     if (player.data) say("");
+    else if (pick.bus && STRATEGIES[pick.strategy].noBus) say("Fixed-time signals cannot react to buses, so there is no bus priority version.");
     else if (!has) say(`${label(pick.strategy, pick.bus)} has not been simulated yet, so there is nothing to show here.`);
     else if (fileName || !study.replays.includes(key)) say("There are results for this case, but no recording for the map.");
     else {
@@ -377,8 +385,9 @@ const platform = (() => {
 
   /* Seconds of delay saved per vehicle, paired by seed: both runs have the same vehicles. */
   function savingSpec(metric, base) {
+    const baseRuns = (b, x) => { const same = select(base, b, x); return same.length ? same : select(base, 0, x); };
     const series = charted().filter(({ s }) => s !== base && s !== "fixed").map(({ s, b }) => ({ s, b, points: scales().flatMap((x) => {
-      const gains = select(s, b, x).flatMap((r) => { const q = select(base, b, x).find((f) => f.seed === r.seed); return q ? [q[metric] - r[metric]] : []; });
+      const gains = select(s, b, x).flatMap((r) => { const q = baseRuns(b, x).find((f) => f.seed === r.seed); return q ? [q[metric] - r[metric]] : []; });
       return gains.length ? [{ x, mid: mean(gains), half: halfWidth(gains) }] : [];
     }) })).filter((q) => q.points.length);
     const who = metric === "bus_delay_s" ? "bus" : "car";
@@ -423,7 +432,7 @@ const platform = (() => {
     $("against").hidden = bases.length < 2;
     $("savingcharts").replaceChildren();
     $("savingnote").textContent = specs.length
-      ? "Runs with identical traffic are compared. Above zero is better than the comparison, below zero is worse. Vertical lines are 95% confidence intervals; where one crosses zero, the runs do not show a clear difference."
+      ? "Runs with identical traffic are compared. Above zero is better than the comparison, below zero is worse. Vertical lines are 95% confidence intervals; where one crosses zero, the runs do not show a clear difference. With bus priority on, sensor-based signals also have it; fixed-time signals never do."
       : "There is nothing to compare yet. This fills in when a second strategy has results.";
     for (const spec of specs) plot($("savingcharts"), spec);
     const words = fileName ? [] : [...new Set(seriesList().map(({ s }) => STRATEGIES[s].caution).filter(Boolean))];

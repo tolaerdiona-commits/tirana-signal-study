@@ -27,10 +27,11 @@ def test_input_table_comes_from_readme():
     assert all(len(row) == 3 and all(row) for row in build_platform.input_table())
 
 
-@pytest.mark.parametrize("strategy", compare.STRATEGIES)
-def test_recording_has_vehicles_and_signals(tmp_path, strategy):
+@pytest.mark.parametrize("strategy, bus_priority", [
+    *((s, 0) for s in compare.STRATEGIES), *((s, 1) for s in compare.BUS_PRIORITY)])
+def test_recording_has_vehicles_and_signals(tmp_path, strategy, bus_priority):
     net = sumolib.net.readNet(str(NET), withPrograms=True)
-    data = record.record(net, tmp_path, strategy, 0, 0.4)
+    data = record.record(net, tmp_path, strategy, bus_priority, 0.4)
     assert data["samples"] == record.LENGTH // record.EVERY == len(data["outside"])
     assert data["vehicles"] and len(data["signals"]) > 3
     assert all(len(v[4]) % 3 == 0 for v in data["vehicles"])

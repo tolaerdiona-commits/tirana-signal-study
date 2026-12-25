@@ -96,9 +96,6 @@ def record(net, folder, strategy, bus_priority, scale):
 
 
 def run(folder, strategy, bus_priority, scale, extra_file):
-    if bus_priority:
-        raise SystemExit("compare.plan_for has no bus priority plans yet")
-
     def keep_summary(run_folder):
         shutil.copy(run_folder / "summary.xml", folder)
         return {}
@@ -107,6 +104,7 @@ def run(folder, strategy, bus_priority, scale, extra_file):
     with patch.object(simulate, "SIM_END", BEGIN + LENGTH), \
             patch.object(actuated, "run", partial(actuated.run, end=BEGIN + LENGTH)), \
             patch.object(simulate, "summarise", keep_summary):
-        simulate.simulate(scale, SEED, compare.plan_for(strategy, scale), extra_files=[extra_file],
+        plan = compare.plan_for(strategy, scale, bus_priority)
+        simulate.simulate(scale, SEED, plan, extra_files=[extra_file],
                           extra=["--fcd-output", str(folder / "fcd.xml"),
                                  "--device.fcd.begin", str(BEGIN)])
