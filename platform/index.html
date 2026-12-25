@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tirana signal study</title>
+<meta name="claude:search" content="Interactive research demo of a traffic signal simulation on Tirana's ring road. Pick a signal strategy, bus priority and traffic level, watch simulated cars and buses on a pale survey-style map, compare delay and queue charts, and export the charts or data. Also known as a traffic simulation dashboard or SUMO results viewer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <h1>Tirana signal study</h1>
+  <p>Fixed-time, sensor-based and learning traffic lights, simulated on three ring road junctions.</p>
+</header>
+<p id="status" class="band" role="status"></p>
+
+<main>
+<section id="stage" aria-label="Simulated corridor">
+  <div id="panel">
+    <fieldset><legend>Signal strategy</legend><div id="strategies" class="choices"></div></fieldset>
+    <p id="about"></p>
+    <fieldset><legend>Traffic level</legend><div id="scales" class="choices"></div>
+      <p class="hint">Share of the assumed peak volumes, not measured traffic</p></fieldset>
+    <fieldset><legend>Bus priority</legend><div id="buses" class="choices"></div></fieldset>
+  </div>
+  <div id="view">
+    <canvas id="map" role="img" aria-label="Map of the corridor with simulated vehicles and signals"></canvas>
+    <p id="empty" hidden></p>
+    <div id="zooms" class="choices" role="group" aria-label="Map view"></div>
+    <div id="player">
+      <button id="play" type="button">Play</button>
+      <input id="time" type="range" min="0" max="1" step="any" value="0" aria-label="Position in the recording">
+      <output id="clock"></output>
+      <button id="speed" type="button" aria-label="Playback speed">4×</button>
+    </div>
+    <ul id="key">
+      <li><i class="car"></i>Moving car</li><li><i class="stopped"></i>Stopped car</li>
+      <li><i class="bus"></i>Bus</li><li><i class="lane"></i>Bus lane</li>
+    </ul>
+    <p id="counts"></p>
+  </div>
+</section>
+
+<section class="band" id="now">
+  <h2 id="nowtitle"></h2>
+  <dl id="figures"></dl>
+</section>
+
+<section class="band" id="compare">
+  <h2>How delay grows with traffic</h2>
+  <p>Lines join the averages. Each dot is one simulated hour with its own random traffic.</p>
+  <fieldset id="lines"><legend>Bus priority in the charts</legend><div id="linechoices" class="choices"></div></fieldset>
+  <ul id="legend"></ul>
+  <div id="charts"></div>
+</section>
+
+<section class="band" id="saving">
+  <h2>Delay saved at each traffic level</h2>
+  <p id="savingnote"></p>
+  <fieldset id="against"><legend>Compare with</legend><div id="againstchoices" class="choices"></div></fieldset>
+  <div id="savingcharts"></div>
+  <div id="cautions"></div>
+</section>
+
+<section class="band" id="data">
+  <h2>The numbers</h2>
+  <div class="tools">
+    <button id="savecsv" type="button">Save all runs as CSV</button>
+    <label class="file">Open a results file<input id="file" type="file" accept=".csv,text/csv"></label>
+    <button id="reset" type="button" hidden>Back to the study's results</button>
+  </div>
+  <p id="filenote" role="status"></p>
+  <div class="scroll"><table id="table"></table></div>
+</section>
+
+<section class="band" id="inputs">
+  <h2>What is real and what is estimated</h2>
+  <dl id="inputlist"></dl>
+  <h3>How it is measured</h3>
+  <p>Vehicles due between 07:30 and 08:30 are measured, after 15 minutes of warm-up. Delay counts time lost in the corridor and time held outside it when the entry road is full. For a given random seed, every strategy gets exactly the same vehicles.</p>
+  <p>Tuned fixed-time, sensor-based and RL signals all aim for the same goal, which counts quiet side roads as well as the average over all vehicles. With bus priority, bus delay is part of the goal too.</p>
+  <p>This is a research demo of recorded simulation runs. It is not live traffic, and it does not control any signal.</p>
+</section>
+</main>
+<footer class="band">
+  <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Bus timetable: Municipality of Tirana, CC BY-SA 4.0. Simulated with <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>.</p>
+</footer>
+<div id="tip" hidden></div>
+<script src="app.js"></script>
+<script src="data/map.js"></script>
+<script src="data/results.js"></script>
+<script>platform.start();</script>
+</body>
+</html>

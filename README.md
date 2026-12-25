@@ -130,6 +130,17 @@ An earlier comparison gave RL a 12% gain at scale 1.0. That was against actuated
 less finely, and for a goal that ignored side streets. It is kept, with the reasons for the
 change, in [`results/first_comparison/`](results/first_comparison/README.md).
 
+## Demo platform
+
+Open `platform/index.html` in a browser. It works from the folder, without a server. It
+replays recorded simulation runs on a map, compares the strategies, and saves charts as
+PNG or SVG. A strategy with no runs is shown as "no results yet".
+
+After `compare.py`, run `python scripts/build_platform.py` to update it. To preview a
+results file without rebuilding, use "Open a results file" on the page. The page leaves out
+rows whose `guess_factor` is not 1, and keeps its "not findings" warning until every run
+says `counted`.
+
 ## What is real and what is estimated
 
 | Input | Source | Status |
