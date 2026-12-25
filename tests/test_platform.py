@@ -1,10 +1,12 @@
 import sys
 from pathlib import Path
 
+import pytest
 import sumolib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import build_platform  # noqa: E402
+import compare  # noqa: E402
 import record  # noqa: E402
 from common import NET  # noqa: E402
 
@@ -18,17 +20,17 @@ def test_packed_numbers_survive():
 def test_runs_are_unique_and_complete():
     runs = build_platform.read_runs()
     assert runs
-    assert all(r["strategy"] in ("fixed", "fixed_tuned", "actuated", "rl") for r in runs)
+    assert all(r["strategy"] in ("fixed", "fixed_tuned", "actuated", "rl_one_junction", "rl") for r in runs)
 
 
 def test_input_table_comes_from_readme():
     assert all(len(row) == 3 and all(row) for row in build_platform.input_table())
 
 
-def test_recording_has_vehicles_and_signals(tmp_path):
+@pytest.mark.parametrize("strategy", compare.STRATEGIES)
+def test_recording_has_vehicles_and_signals(tmp_path, strategy):
     net = sumolib.net.readNet(str(NET), withPrograms=True)
-    first = build_platform.read_runs()[0]
-    data = record.record(net, tmp_path, first["strategy"], first["bus_priority"], first["scale"])
+    data = record.record(net, tmp_path, strategy, 0, 0.4)
     assert data["samples"] == record.LENGTH // record.EVERY == len(data["outside"])
     assert data["vehicles"] and len(data["signals"]) > 3
     assert all(len(v[4]) % 3 == 0 for v in data["vehicles"])

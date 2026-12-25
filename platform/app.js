@@ -12,7 +12,9 @@ const platform = (() => {
     fixed: { name: "Fixed-time, untuned", about: "Green times never change. A simple reference plan made for this study, not the city's real signal timing.", planned: true },
     fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair comparison for the smarter strategies." },
     actuated: { name: "Sensor-based", about: "Detectors before the stop line hold a green while cars keep arriving and end it after a gap or at a maximum time.", planned: true },
-    rl: { name: "Reinforcement learning", about: "A program learns when to switch the lights by trial and error in the simulator.", planned: true },
+    rl_one_junction: { name: "RL at one junction", about: "Reinforcement learning (RL) controls the Elbasan Street junction only. The other two junctions use sensor-based control.",
+      caution: "RL here controls one junction only, and one trained agent was tested. In heavy traffic it keeps the ring road green for longer: average car delay falls, but buses, and cars from G. W. Bush Street, wait longer than with sensor-based control. In a separate check, sensor-based control with green times set by hand reached a similar average, so this does not show that learning is better." },
+    rl: { name: "RL at all junctions", about: "A program that learned when to switch the lights by trial and error in the simulator controls all three junctions.", planned: true },
   };
   const METRICS = {
     car_delay_s: { name: "Average car delay", unit: "s" },
@@ -24,7 +26,7 @@ const platform = (() => {
   const T95 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042];
 
   let map, study, runs, fileName = "";
-  const pick = { strategy: "actuated", bus: 0, scale: 0.7, zoom: "all", lines: "0" };
+  const pick = { strategy: "actuated", bus: 0, scale: 0.7, zoom: "all", lines: "0", against: "fixed_tuned" };
   const replays = {};
 
   /* ---------- numbers ---------- */
@@ -129,7 +131,7 @@ const platform = (() => {
     const probe = make("i");
     document.body.append(probe);
     const css = getComputedStyle(document.documentElement);
-    for (const k of ["land", "sea", "ink", "soft", "line", "mark", "green", "building", "street", "road", "buslane", "bus", "go", "wait", "stop", "fixed", "fixed_tuned", "actuated", "rl"]) {
+    for (const k of ["land", "sea", "ink", "soft", "line", "mark", "green", "building", "street", "road", "buslane", "bus", "go", "wait", "stop", "fixed", "fixed_tuned", "actuated", "rl_one_junction", "rl"]) {
       probe.style.color = "";
       probe.style.color = css.getPropertyValue(`--${k}`);
       colours[k] = getComputedStyle(probe).color;
@@ -262,7 +264,7 @@ const platform = (() => {
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const PRINT = { ink: "#13242e", soft: "#50626b", line: "#d5d9cc", land: "#ffffff", fixed: "#66757c", fixed_tuned: "#257de0", actuated: "#f47230", rl: "#00b894" };
+  const PRINT = { ink: "#13242e", soft: "#50626b", line: "#d5d9cc", land: "#ffffff", fixed: "#66757c", fixed_tuned: "#257de0", actuated: "#f47230", rl_one_junction: "#00b894", rl: "#13242e" };
 
   function swatch(s, b, col, width = 28) {
     const e = svg("svg", { width, height: 12, "aria-hidden": "true" });
@@ -373,14 +375,14 @@ const platform = (() => {
       points: scales().flatMap((x) => { const dots = select(s, b, x).map((r) => r[k]); return dots.length ? [{ x, mid: mean(dots), dots }] : []; }) })) };
   }
 
-  /* Seconds of delay saved per car against fixed-time, paired by seed: same cars in both runs. */
-  function savingSpec() {
-    const base = runs.some((r) => r.strategy === "fixed_tuned") ? "fixed_tuned" : "fixed";
-    const series = charted().filter(({ s }) => s === "actuated" || s === "rl").map(({ s, b }) => ({ s, b, points: scales().flatMap((x) => {
-      const gains = select(s, b, x).flatMap((r) => { const q = select(base, b, x).find((f) => f.seed === r.seed); return q ? [q.car_delay_s - r.car_delay_s] : []; });
+  /* Seconds of delay saved per vehicle, paired by seed: both runs have the same vehicles. */
+  function savingSpec(metric, base) {
+    const series = charted().filter(({ s }) => s !== base && s !== "fixed").map(({ s, b }) => ({ s, b, points: scales().flatMap((x) => {
+      const gains = select(s, b, x).flatMap((r) => { const q = select(base, b, x).find((f) => f.seed === r.seed); return q ? [q[metric] - r[metric]] : []; });
       return gains.length ? [{ x, mid: mean(gains), half: halfWidth(gains) }] : [];
     }) })).filter((q) => q.points.length);
-    return { file: "delay_saved", title: `Car delay saved against ${STRATEGIES[base].name.toLowerCase()}`, unit: "s", base, series };
+    const who = metric === "bus_delay_s" ? "bus" : "car";
+    return { file: `${who}_delay_saved_vs_${base}`, title: `Delay saved per ${who}, against ${STRATEGIES[base].name.toLowerCase()}`, unit: "s", series };
   }
 
   const figureBoxes = [];
@@ -408,14 +410,24 @@ const platform = (() => {
     $("legend").replaceChildren(...charted().map(({ s, b }) => make("li", {}, swatch(s, b, colours), label(s, b))));
     $("charts").replaceChildren();
     for (const k in METRICS) plot($("charts"), metricSpec(k));
-    const spec = savingSpec();
-    $("savingchart").replaceChildren();
-    if (spec.series.length) {
-      $("savingnote").textContent = `Seconds of delay saved per car against ${STRATEGIES[spec.base].name.toLowerCase()} signals, comparing runs with identical traffic. Above zero is better. Vertical lines are 95% confidence intervals; where one crosses zero, the runs do not show a clear difference.`;
-      plot($("savingchart"), spec);
-    } else $("savingnote").textContent = "This chart needs sensor-based or reinforcement learning results to compare with fixed-time signals. It fills in when those runs are added.";
+    savings();
     drawCharts();
     table();
+  }
+
+  function savings() {
+    const bases = ["fixed_tuned", "actuated", "fixed"].filter((s) => runs.some((r) => r.strategy === s)).slice(0, 2);
+    if (bases.length && !bases.includes(pick.against)) pick.against = bases[0];
+    const specs = bases.length ? ["car_delay_s", "bus_delay_s"].map((m) => savingSpec(m, pick.against)).filter((q) => q.series.length) : [];
+    choices($("againstchoices"), "against", bases.map((s) => ({ value: s, text: STRATEGIES[s].name })), pick.against, (v) => { pick.against = v; comparison(); });
+    $("against").hidden = bases.length < 2;
+    $("savingcharts").replaceChildren();
+    $("savingnote").textContent = specs.length
+      ? "Runs with identical traffic are compared. Above zero is better than the comparison, below zero is worse. Vertical lines are 95% confidence intervals; where one crosses zero, the runs do not show a clear difference."
+      : "There is nothing to compare yet. This fills in when a second strategy has results.";
+    for (const spec of specs) plot($("savingcharts"), spec);
+    const words = fileName ? [] : [...new Set(seriesList().map(({ s }) => STRATEGIES[s].caution).filter(Boolean))];
+    $("cautions").replaceChildren(...words.map((t) => make("p", {}, t)));
   }
 
   function table() {

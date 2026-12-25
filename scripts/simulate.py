@@ -5,9 +5,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import actuated
+import dqn
 import make_demand
+import rl
 import signals
-from common import MEASURE, NET, SIM_END, WARMUP, binary
+from common import MEASURE, NET, ROOT, SIM_END, WARMUP, binary
 
 def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=()):
     """One run. Same scale and seed means the same vehicles, whatever the plan.
@@ -20,7 +22,7 @@ def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=())
         make_demand.write_stops(d / "stops.add.xml")
         signals.write(d / "signals.add.xml", plan)
         files = ["stops", "signals"]
-        sensor_based = plan is not None and plan["type"] == "actuated"
+        sensor_based = plan is not None and plan["type"] in ("actuated", "rl")
         if sensor_based:
             actuated.write_detectors(d / "detectors.add.xml")
             files.append("detectors")
@@ -35,7 +37,11 @@ def simulate(scale, seed, plan=None, guess_factor=1.0, extra=(), extra_files=())
             "--no-step-log", "--no-warnings", "--duration-log.disable", *extra,
         ]
         if sensor_based:
-            actuated.run(command, plan)
+            agents = []
+            if plan["type"] == "rl":
+                agents = [rl.Agent(j, dqn.Network.load(ROOT / path))
+                          for j, path in plan["agents"].items()]
+            actuated.run(command, plan, agents)
         else:
             subprocess.run(command, check=True)
         return {"scale": scale, "seed": seed, **summarise(d)}

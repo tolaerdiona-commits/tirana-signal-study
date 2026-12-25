@@ -1,6 +1,7 @@
 """Record a few minutes of one simulated run, for the platform's moving map."""
 import shutil
 import xml.etree.ElementTree as ET
+from functools import partial
 from unittest.mock import patch
 
 import actuated
@@ -86,6 +87,8 @@ def record(net, folder, strategy, bus_priority, scale):
         for t in net.getTrafficLights()) + "</additional>")
     run(folder, strategy, bus_priority, scale, extra_file)
     tracks, samples = vehicles(folder / "fcd.xml")
+    if samples != LENGTH // EVERY:
+        raise RuntimeError(f"recorded {samples} positions, expected {LENGTH // EVERY}")
     waiting = [int(s.get("waiting")) for s in ET.parse(folder / "summary.xml").getroot()
                if BEGIN <= float(s.get("time")) < BEGIN + LENGTH]
     return {"begin": BEGIN, "every": EVERY, "samples": samples, "unit": UNIT, "seed": SEED,
@@ -102,7 +105,7 @@ def run(folder, strategy, bus_priority, scale, extra_file):
 
     # Stop after the recorded minutes, and keep the counts instead of the metrics.
     with patch.object(simulate, "SIM_END", BEGIN + LENGTH), \
-            patch.object(actuated, "SIM_END", BEGIN + LENGTH), \
+            patch.object(actuated, "run", partial(actuated.run, end=BEGIN + LENGTH)), \
             patch.object(simulate, "summarise", keep_summary):
         simulate.simulate(scale, SEED, compare.plan_for(strategy, scale), extra_files=[extra_file],
                           extra=["--fcd-output", str(folder / "fcd.xml"),

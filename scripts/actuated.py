@@ -9,6 +9,8 @@ Written here instead of using SUMO's own actuated logic, because SUMO ignores la
 lead onto the short bridges inside a junction, and because the RL agent will switch the
 same stages in the same way.
 """
+import os
+
 import sumolib
 import traci
 import traci.constants as tc
@@ -79,27 +81,36 @@ class Junction:
         return self.states[3 * self.stage + self.part]
 
 
-def run(command, plan):
+def run(command, plan, agents=(), end=SIM_END):
+    """Run SUMO with every junction stepped from here.
+
+    `agents` are controllers with a `name`, `start()` and `step(quiet)`, replacing the
+    actuated logic at the junction they are named after.
+    """
     net = sumolib.net.readNet(str(NET), withPrograms=True)
     maximum = stage_greens(net, plan)
-    junctions = []
+    controllers = {a.name: a for a in agents}
     for tls in net.getTrafficLights():
-        loops = [[name for a in stage["watch"] for name, _, _ in detector_lanes(net, a)]
-                 for stage in STAGES[tls.getID()]]
-        junctions.append(Junction(tls, maximum[tls.getID()], loops, plan["max_gap"]))
-    traci.start(command, stdout=open("/dev/null", "w"))
+        if tls.getID() not in controllers:
+            loops = [[name for a in stage["watch"] for name, _, _ in detector_lanes(net, a)]
+                     for stage in STAGES[tls.getID()]]
+            controllers[tls.getID()] = Junction(tls, maximum[tls.getID()], loops, plan["max_gap"])
+    with open(os.devnull, "w") as quiet_output:
+        traci.start(command, stdout=quiet_output)
     try:
         for loop in traci.inductionloop.getIDList():
             traci.inductionloop.subscribe(loop, [tc.LAST_STEP_TIME_SINCE_DETECTION])
+        for agent in agents:
+            agent.start()
         shown = {}
-        while traci.simulation.getMinExpectedNumber() > 0 and traci.simulation.getTime() < SIM_END:
+        while traci.simulation.getTime() < end and traci.simulation.getMinExpectedNumber() > 0:
             quiet = {k: v[tc.LAST_STEP_TIME_SINCE_DETECTION]
                      for k, v in traci.inductionloop.getAllSubscriptionResults().items()}
-            for j in junctions:
-                state = j.step(quiet)
-                if shown.get(j.name) != state:
-                    traci.trafficlight.setRedYellowGreenState(j.name, state)
-                    shown[j.name] = state
+            for name, controller in controllers.items():
+                state = controller.step(quiet)
+                if shown.get(name) != state:
+                    traci.trafficlight.setRedYellowGreenState(name, state)
+                    shown[name] = state
             traci.simulationStep()
     finally:
         traci.close()
