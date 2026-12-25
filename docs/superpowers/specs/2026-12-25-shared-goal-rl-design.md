@@ -74,7 +74,7 @@ would need extra equipment, so any gain may come partly from seeing more.
 | --- | --- | --- |
 | Shared reward only, same actions | Cleanest test of sharing, but learning is already weak and a shared reward is noisier | Not chosen |
 | One agent controlling all three | Full coordination, but 8 joint actions and a much larger input for 480 runs | Not chosen |
-| Shared reward, starting from the sensor rule | Begins near sensor-based performance; a tie may only mean it copied the rule | **Proposed** |
+| Shared reward, ~~starting from the sensor rule~~ choosing to follow or override it | ~~Begins near sensor-based performance~~ (wrong, see note below); a tie may only mean it copied the rule | **Proposed** |
 
 Because two things change at once, a gain cannot be credited to either one alone.
 
@@ -123,3 +123,34 @@ design until all choices are fixed.
 ## Left to the builder
 
 File layout.
+
+---
+
+## Note added 2026-12-25, after the pilot
+
+The text above is as committed before training, apart from the two claims struck through.
+
+**Outcome: the pilot failed** (score 1.68, needed 1.10 or lower). No retraining, and no three
+training runs. Scores: `results/pilot_shared/`.
+
+**Mistake in the design: the agents did not start by following the sensors.** "Follow or
+override" only names the two actions. Nothing made an untrained network choose "follow": it
+overrode whenever its random starting values favoured that. Untrained, it overrode "move on"
+about 90% of the time at two junctions, held greens too long and scored 2.92. The claim that
+this approach begins near sensor-based performance was wrong. Never overriding gives exactly
+1.00. The pilot's first pass rule was therefore weak, because its starting point was so bad.
+
+**Differences between the code and the design above**
+
+- The code keeps only the latest 300,000 decisions per agent. The design states no limit.
+- For a training level between two tuned levels, the code uses the nearest one's sensor plan.
+- The code lets a green pass 90 s where the tuned sensor maximum is longer. No tuned plan
+  here is.
+- The test compares the measured results of a run, not the lights second by second.
+- `compare_shared.py` does not name a headline run or apply the "beats sensor-based" rule. It
+  was never run.
+- Time lost is never counted as negative.
+
+**Future work, not done here:** an AI that starts by following the sensors, so that training
+begins at sensor-based performance and every change from it has to be learned. Whether that
+would pass is unknown.
