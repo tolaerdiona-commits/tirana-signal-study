@@ -1,6 +1,7 @@
 """Compare the signal strategies on the same vehicles and write results/runs.csv.
 
-Main comparison: every strategy, demand level and seed 1-10.
+Main comparison: every strategy, demand level and seed 1-10, and again with bus priority for
+the strategies that can sense buses.
 Sensitivity: the volumes that are guesses are cut or raised by 25% (guess_factor), with
 the signal plans left as tuned.
 
@@ -13,31 +14,35 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 
 from common import DEMAND_LEVELS, ROOT
-from simulate import simulate
+from simulate import score, simulate
 
 STRATEGIES = ["fixed", "fixed_tuned", "actuated", "rl_one_junction"]
 # RL at one junction, actuated control at the other two
-RL_AGENTS = {"rl_one_junction": {"J3_elbasan": "results/rl/J3_elbasan_run2.npz"}}
+RL_AGENTS = {("rl_one_junction", 0): {"J3_elbasan": "results/rl/J3_elbasan_run3.npz"},
+             ("rl_one_junction", 1): {"J3_elbasan": "results/rl/J3_elbasan_run4.npz"}}
+BUS_PRIORITY = ["actuated", "rl_one_junction"]  # strategies also run with bus priority
 SEEDS = range(1, 11)
 SENSITIVITY = {"factors": [0.75, 1.25], "levels": [0.5, 0.7, 1.0], "seeds": range(1, 6),
                "strategies": ["fixed_tuned", "actuated", "rl_one_junction"]}
 INPUTS = "provisional"  # change only when guessed volumes are replaced
 
 
-def plan_for(strategy, scale):
+def plan_for(strategy, scale, bus_priority=0):
     """Signal plan of a strategy at a demand level (None is the untuned baseline)."""
     if strategy == "fixed":
         return None
-    if strategy in RL_AGENTS:
-        return {**plan_for("actuated", scale), "type": "rl", "agents": RL_AGENTS[strategy]}
-    return json.loads((ROOT / "results/tuning" / f"plans_{scale}.json").read_text())[strategy]
+    if strategy.startswith("rl"):
+        return {**plan_for("actuated", scale, bus_priority), "type": "rl",
+                "agents": RL_AGENTS[strategy, int(bus_priority)]}
+    plans = json.loads((ROOT / "results/tuning" / f"plans_{scale}.json").read_text())
+    return plans[strategy + ("_bus" if bus_priority else "")]
 
 
 def run(case):
-    strategy, factor, scale, seed = case
-    result = simulate(scale, seed, plan_for(strategy, scale), factor)
-    return {"strategy": strategy, "bus_priority": 0, "inputs": INPUTS,
-            "guess_factor": factor, **result}
+    strategy, bus_priority, factor, scale, seed = case
+    result = simulate(scale, seed, plan_for(strategy, scale, bus_priority), factor)
+    return {"strategy": strategy, "bus_priority": bus_priority, "inputs": INPUTS,
+            "guess_factor": factor, **result, "score_s": score(result, bus_priority)}
 
 
 def main():
@@ -49,9 +54,10 @@ def main():
     if set(chosen) != set(STRATEGIES):
         with open(target) as f:
             kept = [r for r in csv.DictReader(f) if r["strategy"] not in chosen]
-    cases = [(s, 1.0, d, k) for d in DEMAND_LEVELS for s in STRATEGIES for k in SEEDS]
-    cases += [(s, f, d, k) for d in SENSITIVITY["levels"] for f in SENSITIVITY["factors"]
-              for s in SENSITIVITY["strategies"] for k in SENSITIVITY["seeds"]]
+    modes = [(s, 0) for s in STRATEGIES] + [(s, 1) for s in BUS_PRIORITY]
+    cases = [(*m, 1.0, d, k) for d in DEMAND_LEVELS for m in modes for k in SEEDS]
+    cases += [(*m, f, d, k) for d in SENSITIVITY["levels"] for f in SENSITIVITY["factors"]
+              for m in modes if m[0] in SENSITIVITY["strategies"] for k in SENSITIVITY["seeds"]]
     cases = [c for c in cases if c[0] in chosen]
     with ProcessPoolExecutor(4) as pool:
         rows = kept + list(pool.map(run, cases))

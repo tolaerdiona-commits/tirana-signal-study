@@ -9,9 +9,13 @@ actuated-control detector last saw a vehicle, the current stage and how long it 
 green. The vehicle numbers are more than actuated control gets; a real system would need
 cameras or similar on those roads.
 
-Reward: 1 for each vehicle that leaves the junction, discounted by 1% per second. Vehicles
-leaving sooner is the same as less total delay, and vehicles stuck outside the modelled roads
-need no special treatment.
+Reward: each vehicle that leaves the junction earns its weight, discounted by 1% per second.
+The weights are how much one vehicle counts in `simulate.score`, the number every strategy
+is tuned for, so vehicles from quiet roads earn more. Vehicles leaving sooner is the same as
+less delay, and vehicles stuck outside the modelled roads need no special treatment.
+
+With bus priority the agent also sees the buses asking for a green (the same reports that
+actuated priority uses), and buses earn the extra weight they have in the score.
 """
 import numpy as np
 import sumolib
@@ -19,7 +23,8 @@ import traci
 import traci.constants as tc
 
 from actuated import detector_lanes
-from common import NET
+from common import DEMAND_END, ENTRIES, NET, START_CLOCK
+from make_demand import car_flows, read
 from signals import ALL_RED, PEDESTRIAN, STAGES, YELLOW, min_green, program
 
 DECIDE_EVERY = 2
@@ -43,11 +48,35 @@ def loops(net, name):
             for loop, _, _ in detector_lanes(net, approach)]
 
 
-class Agent:
-    """Runs a policy. With `explore` > 0 and a `log` list it also collects experience."""
+def weights(net, scale, bus_priority):
+    """Weight of a car and of a bus by entry road, from the volumes at a demand level.
 
-    def __init__(self, name, network, explore=0.0, rng=None, log=None):
+    An average vehicle weighs about 1 without the bus part.
+    """
+    cars = {way: 0.0 for way in ENTRIES.values()}
+    for edges, flow in car_flows(net):
+        cars[edges[0].split("#")[0]] += flow * scale
+    buses = dict.fromkeys(cars, 0.0)
+    for bus in read("buses.csv"):
+        if 0 <= int(bus["time_s"]) - START_CLOCK < DEMAND_END:
+            buses[bus["from_way"]] += 3600 / DEMAND_END
+    total = sum(cars.values()) + sum(buses.values())
+    parts = 3 if bus_priority else 2
+    car = {way: (1 + total / len(cars) / (cars[way] + buses[way])) / parts for way in cars}
+    extra = total / sum(buses.values()) / parts if bus_priority else 0
+    return car, {way: w + extra for way, w in car.items()}
+
+
+class Agent:
+    """Runs a policy.
+
+    With a `log` list and the `scale` of the traffic it also collects experience.
+    """
+
+    def __init__(self, name, network, bus_priority=False, explore=0.0, rng=None, log=None,
+                 scale=None):
         self.name, self.network = name, network
+        self.bus_priority = bus_priority
         self.explore, self.rng, self.log = explore, rng, log
         net = sumolib.net.readNet(str(NET), withPrograms=True)
         self.stages = STAGES[name]
@@ -57,14 +86,16 @@ class Agent:
                       for e in SEEN[name] for lane in net.getEdge(e).getLanes()]
         self.loops = loops(net, name)
         self.exits = [lane.getID() for e in LEAVE_BY[name] for lane in net.getEdge(e).getLanes()]
+        if log is not None:
+            self.car_weight, self.bus_weight = weights(net, scale, bus_priority)
         self.stage, self.part, self.elapsed = 0, 0, 0
         self.gone, self.pending, self.reward, self.factor = set(), None, 0.0, 1.0
 
     @staticmethod
-    def input_size(name):
+    def input_size(name, bus_priority):
         net = sumolib.net.readNet(str(NET))
         return 2 * sum(len(net.getEdge(e).getLanes()) for e in SEEN[name]) + len(
-            STAGES[name]) + 1 + len(loops(net, name))
+            STAGES[name]) * (2 if bus_priority else 1) + 1 + len(loops(net, name))
 
     def start(self):
         for lane, _ in self.lanes:
@@ -75,7 +106,7 @@ class Agent:
                                         tc.LAST_STEP_VEHICLE_HALTING_NUMBER,
                                         tc.LAST_STEP_VEHICLE_ID_LIST])
 
-    def observe(self, quiet):
+    def observe(self, quiet, asking):
         seen = traci.lane.getAllSubscriptionResults()
         values = []
         for lane, room in self.lanes:
@@ -84,6 +115,9 @@ class Agent:
         values.extend(float(k == self.stage) for k in range(len(self.stages)))
         values.append(self.elapsed / 60)
         values.extend(min(quiet[loop], LONGEST_GAP) / LONGEST_GAP for loop in self.loops)
+        if self.bus_priority:
+            values.extend(sum(self.states[3 * k][i] == "G" for i in asking) / 2
+                          for k in range(len(self.stages)))
         return np.array(values)
 
     def collect(self):
@@ -92,11 +126,13 @@ class Agent:
             for vehicle in traci.lane.getSubscriptionResults(lane)[tc.LAST_STEP_VEHICLE_ID_LIST]:
                 if vehicle not in self.gone:
                     self.gone.add(vehicle)
-                    self.reward += REWARD_SCALE * self.factor
+                    weight = self.bus_weight if vehicle.startswith("bus") else self.car_weight
+                    entry = traci.vehicle.getRoute(vehicle)[0].split("#")[0]
+                    self.reward += REWARD_SCALE * self.factor * weight[entry]
         self.factor *= DISCOUNT
 
-    def decide(self, quiet):
-        state = self.observe(quiet)
+    def decide(self, quiet, asking):
+        state = self.observe(quiet, asking)
         if self.log is not None and self.pending is not None:
             self.log.append((*self.pending, self.reward, self.factor, state))
         if self.explore and self.rng.random() < self.explore:
@@ -107,7 +143,7 @@ class Agent:
         self.pending, self.reward, self.factor = (state, action), 0.0, 1.0
         return action
 
-    def finished(self, quiet):
+    def finished(self, quiet, asking):
         if self.part:
             return self.elapsed >= (YELLOW, ALL_RED)[self.part - 1]
         stage = self.stages[self.stage]
@@ -118,12 +154,12 @@ class Agent:
             return False
         if self.elapsed >= MAX_GREEN:
             return True
-        return self.decide(quiet) == NEXT
+        return self.decide(quiet, asking) == NEXT
 
-    def step(self, quiet):
+    def step(self, quiet, asking=()):
         if self.log is not None:
             self.collect()
-        if self.finished(quiet):
+        if self.finished(quiet, asking):
             self.elapsed = 0
             self.part = (self.part + 1) % 3
             if self.part == 0:

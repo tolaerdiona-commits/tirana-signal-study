@@ -140,6 +140,8 @@ def program(tls, stages, green):
 
 def stage_greens(net, plan):
     """Green seconds per junction and stage. For an actuated plan these are the maximums."""
+    if "max_greens" in plan:
+        return plan["max_greens"]
     load = lane_loads(net)
     cycle = plan.get("max_cycle") or plan.get("cycle", CYCLE)
     return {j: greens(stages, load, cycle, plan.get("weights", {}).get(j))
@@ -150,7 +152,8 @@ def write(target, plan=None):
     """Write the signal programs for a plan.
 
     plan = {"type": "fixed", "cycle": s, "weights": {junction: [...]}, "offsets": {junction: s}}
-    plan = {"type": "actuated", "max_cycle": s, "max_gap": s}   (driven by actuated.py)
+    plan = {"type": "actuated", "max_cycle": s, "max_gap": s}, or "max_greens":
+           {junction: [...]} in place of "max_cycle"   (driven by actuated.py)
     The default plan is the untuned 120 s baseline.
     """
     plan = plan or {"type": "fixed"}
