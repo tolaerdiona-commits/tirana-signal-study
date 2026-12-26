@@ -19,7 +19,7 @@ from pathlib import Path
 import sumolib
 
 import record
-from common import NET, ROOT, START_CLOCK
+from common import NET, RL_TRAINING_LEVELS, ROOT, START_CLOCK
 
 OUT = ROOT / "platform" / "data"
 RAW = ROOT / "data" / "raw" / "osm_area_2026-12-23.osm.xml.gz"
@@ -148,7 +148,8 @@ def main():
                 name = record.name(*case)
                 save(OUT / "replay" / f"{name}.js", "platform.replay", {"name": name, **data})
     save(OUT / "results.js", "platform.results",
-         {"runs": runs, "inputs": input_table(), "start_clock": START_CLOCK, "notice": a.notice,
+         {"runs": runs, "inputs": input_table(), "start_clock": START_CLOCK,
+          "rl_training_levels": RL_TRAINING_LEVELS, "notice": a.notice,
           "replays": sorted(f.stem for f in (OUT / "replay").glob("*.js"))})
 
 

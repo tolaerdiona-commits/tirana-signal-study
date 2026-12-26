@@ -9,13 +9,13 @@ const platform = (() => {
   };
 
   const STRATEGIES = {
-    fixed: { name: "Fixed-time, untuned", about: "Green times never change. A simple reference plan made for this study, not the city's real signal timing.", noBus: true, planned: true },
+    fixed: { name: "Fixed-time, untuned", about: "Green times never change. A simple reference plan made for this study, not the city's real signal timing. It is the same at every traffic level.", noBus: true, planned: true },
     fixed_tuned: { name: "Tuned fixed-time", about: "Green times never change, but they are optimised for the traffic level. This is the fair comparison for the smarter strategies.", noBus: true },
     actuated: { name: "Sensor-based", about: "Detectors before the stop line hold a green while cars keep arriving and end it after a gap or at a maximum time.", planned: true },
     rl_one_junction: { name: "RL at one junction", about: "Reinforcement learning (RL) controls the Elbasan Street junction only. The other two junctions use sensor-based control.",
-      caution: "RL at one junction: each version was trained once, so the intervals do not cover the luck of training. It does not beat well-tuned sensor-based control: average car delay is higher at most traffic levels and never clearly lower. With bus priority, RL cuts bus delay only at 80% and 100% traffic, and car delay rises. An earlier comparison showed a gain for RL; it was replaced because the sensor-based signals were tuned less finely and side streets were not counted." },
+      caution: "RL at one junction: each version was trained once, so the intervals do not cover the luck of training. It learned on traffic from 40% to 100%, so 120% and 140% are outside what it saw. It does not beat well-tuned sensor-based control: average car delay is higher at most traffic levels and never clearly lower. With bus priority, RL cuts bus delay clearly only at 80% and 100% traffic, and car delay rises. An earlier comparison showed a gain for RL; it was replaced because the sensor-based signals were tuned less finely and side streets were not counted." },
     rl_corridor: { name: "RL at all junctions", about: "Reinforcement learning (RL) controls all three junctions, with one program each that learned by trial and error in the simulator.",
-      caution: "RL at all three junctions does worse than sensor-based control on average car delay at every traffic level, and three separate training runs agree. Buses wait less only at 100% traffic. These are simple programs that each learned for their own junction only, so this does not show that no RL method could do better.", planned: true },
+      caution: "RL at all three junctions has higher average car delay than sensor-based control at every traffic level, and three separate training runs agree; only at 120% is the gap too uncertain to call. Buses wait clearly less only at 100% traffic. At 140% some runs never finish. It learned on traffic from 40% to 100%. A second design, with one goal shared by the junctions, failed its pilot test and has no results here. These programs each learned for their own junction only, so this does not show that no RL method could do better.", planned: true },
   };
   const METRICS = {
     car_delay_s: { name: "Average car delay", unit: "s" },
@@ -40,6 +40,8 @@ const platform = (() => {
   const show = (v) => Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en") : v.toFixed(1);
   const percent = (scale) => `${Math.round(scale * 100)}%`;
   const label = (s, bus) => STRATEGIES[s].name + (bus ? " with bus priority" : "");
+  /* RL results at a traffic level its programs never trained on. */
+  const outside = (s, scale) => s.startsWith("rl") && (scale < study.rl_training_levels[0] || scale > study.rl_training_levels[1]);
   const select = (s, bus, scale) => runs.filter((r) => r.strategy === s && r.bus_priority === bus && (scale === undefined || r.scale === scale));
   const scales = () => [...new Set(runs.map((r) => r.scale))].sort((a, b) => a - b);
   const seriesList = () => Object.keys(STRATEGIES).flatMap((s) => [0, 1].filter((b) => select(s, b).length).map((b) => ({ s, b })));
@@ -83,7 +85,7 @@ const platform = (() => {
 
   function figures() {
     const here = select(pick.strategy, pick.bus, pick.scale);
-    $("nowtitle").textContent = `${label(pick.strategy, pick.bus)} at ${percent(pick.scale)} traffic`;
+    $("nowtitle").textContent = `${label(pick.strategy, pick.bus)} at ${percent(pick.scale)} traffic${outside(pick.strategy, pick.scale) ? " (outside the levels RL trained on)" : ""}`;
     $("figures").replaceChildren(...Object.entries(METRICS).map(([k, m]) => {
       const box = make("div", {}, make("dt", {}, m.name));
       if (!here.length) return box.append(make("dd", { className: "small" }, pick.bus && STRATEGIES[pick.strategy].noBus ? "Not possible" : "No results yet")), box;
@@ -445,8 +447,9 @@ const platform = (() => {
     const rows = seriesList().flatMap(({ s, b }) => scales().flatMap((x) => {
       const rs = select(s, b, x);
       if (!rs.length) return [];
-      return [make("tr", {}, ...[label(s, b), percent(x), rs.length, ...Object.keys(METRICS).map((k) => show(mean(rs.map((r) => r[k])))), rs.reduce((a, r) => a + (r.unfinished || 0), 0)].map((t) => make("td", {}, String(t))))];
+      return [make("tr", {}, ...[label(s, b), percent(x) + (outside(s, x) ? " *" : ""), rs.length, ...Object.keys(METRICS).map((k) => show(mean(rs.map((r) => r[k])))), rs.reduce((a, r) => a + (r.unfinished || 0), 0)].map((t) => make("td", {}, String(t))))];
     }));
+    $("tablenote").textContent = `* Outside the traffic levels RL trained on (${study.rl_training_levels.map(percent).join(" to ")}). "Never finished" counts vehicles still waiting when the simulation ended; delays in those rows are lower bounds.`;
     $("table").replaceChildren(make("thead", {}, head), make("tbody", {}, ...rows));
   }
 
