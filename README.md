@@ -88,6 +88,7 @@ To replace the guesses with counts, see [Run it again](docs/reproduce.md#add-rea
 | `scripts/` | Everything that builds, tunes, trains, runs and reports |
 | `results/` | Every run, averages, tuned plans, trained agents |
 | `platform/` | The demo page |
+| `films/` | The 3D model and script behind the page's films |
 | `tests/` | Automatic checks of the model, the RL code and the demo data |
 
 ## Sources and licences
