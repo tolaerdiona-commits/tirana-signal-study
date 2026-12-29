@@ -144,6 +144,8 @@ def main():
     p.add_argument("--run", type=int, required=True)
     p.add_argument("--kind", choices=list(teamwork.SIZE), default="ai")
     p.add_argument("--rounds", type=int, default=5)
+    p.add_argument("--learn-from", type=int, nargs="+", default=[],
+                   help="start from all the examples of these finished runs instead of round 1")
     p.add_argument("--workers", type=int, default=os.cpu_count())
     a = p.parse_args()
     if not fast.FAST:
@@ -170,6 +172,12 @@ def main():
         ratio = [1.0] * len(DEMAND_LEVELS)      # best so far for each level
         for k in range(1, a.rounds + 1):
             data = work / ("round1.pickle" if k == 1 else f"{a.kind}_round{k}.pickle")
+            if k == 1 and a.learn_from and not data.exists():
+                data.write_bytes(pickle.dumps([
+                    lot for r in a.learn_from
+                    for file in ("round1", *(f"{a.kind}_round{n}" for n in range(2, a.rounds + 1)))
+                    for lot in pickle.loads((work.parent / f"run{r}" / f"{file}.pickle"
+                                             ).read_bytes())]))
             if not data.exists():
                 seeds = 10_000_000 * a.run + 1000 * k + 500 * (a.kind == "static" and k > 1)
                 jobs = [(x, seeds + 10 * n + i, brain, work) for n, x in enumerate(DEMAND_LEVELS)

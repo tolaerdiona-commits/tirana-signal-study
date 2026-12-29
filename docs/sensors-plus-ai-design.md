@@ -114,3 +114,8 @@ view.**
      a waiting car ended it, so the cost of a queue that comes and goes was missed.
    - Careful margins are tried first, and a level that does worse than 1.03 skips the bolder ones.
    `static` learns from the same round 1 as AI run 1, then plays its own rounds.
+10. 2026-12-29, **added before any comparison run**, after AI run 1 and during `static`: AI run 4. The
+    networks explained more of unseen runs as examples were added (0.05, 0.09, 0.12). So run 4 starts
+    from all the examples of runs 1 to 3 together, then plays its own rounds 2 and 3
+    (`--learn-from 1 2 3`). It can become the headline run by the same rule. It is not independent of
+    the other three.

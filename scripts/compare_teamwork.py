@@ -27,7 +27,7 @@ from simulate import score, simulate
 FOLDER = ROOT / "results" / "sensors_ai"
 SEEDS = range(1, 31)
 OLD = ["fixed", "fixed_tuned", "actuated"]
-AI_RUNS = [1, 2, 3]
+AI_RUNS = [1, 2, 3, 4]  # run 4 learned from the examples of runs 1 to 3 as well
 NEW = [*(f"ai_run{r}" for r in AI_RUNS), "static_run1"]
 MEASURES = ["all_delay_s", "car_delay_s", "bus_delay_s", "score_s", "unfinished",
             *(f"delay_{name}_s" for name in ENTRIES)]
