@@ -84,3 +84,19 @@ view.**
    - Training runs at 1.0 and above last until 9,000 s, so the AI also learns how queues clear.
    - **Validation seeds are now 201-206, not 101-104.** The sensors were tuned on 101-104, and score
      2 to 5% better there than on fresh seeds at 0.6 to 0.8. That made the check too strict.
+5. 2026-12-29, PPO with the queue-based cost, stopped after 22 of 40 rounds: validation 1.060 at round
+   20, level with the sensors up to 1.0 (0.99 to 1.03) but with a jam at 1.4. Log in
+   `failed_pilots/`. One finding on the way: the tuned sensors also jam sometimes (seed 202 at 1.4).
+6. 2026-12-29, **method changed again, before any comparison run**: learn from trying both choices.
+   This replaces the PPO method in 3 and 4.
+   - At random decision seconds the simulation is copied. The copy makes the opposite choice, and
+     the difference over the next 5 minutes is measured. Networks learn to predict it.
+   - The AI now overrules single decisions: end this green now, or hold it 6 s more, up to 90 s.
+     It does so only when the predicted gain passes a margin. Without a clear prediction the sensors decide, so it
+     still starts exactly as the sensors.
+   - `static` learns from the same kind of examples, but sees only stage, level, seconds of green
+     and the sensor rule.
+   - Validation tries four margins (0.05 to 0.3) and keeps the best network and margin.
+   First try, round 1: 0.975 at 0.4 and 0.977 at 0.5, but 1.4 to 3.0 from 0.7 up. The AI favoured side
+   streets, and a ring road queue that lasts for the rest of the peak was counted for 5 minutes only.
+7. 2026-12-29: as 6, but vehicles lost from a lasting queue count for as long as that queue lasts.

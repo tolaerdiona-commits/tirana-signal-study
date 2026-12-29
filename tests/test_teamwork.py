@@ -1,4 +1,5 @@
-"""Checks of `sensors_ai`: untrained it is the sensors, trained it respects the limits."""
+"""Checks of `sensors_ai`: untrained it is the sensors, trained it respects the limits, and the
+training examples are measured correctly."""
 import sys
 from pathlib import Path
 
@@ -6,64 +7,56 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import dqn
 import teamwork
-import train_teamwork as train
-from common import DEMAND_LEVELS
 from compare import plan_for
 from rl import MAX_GREEN
 from signals import STAGES, min_green
 from simulate import simulate
 
+KINDS = list(teamwork.SIZE)
 
-@pytest.mark.parametrize("kind", ["ai", "static"])
-def test_untrained_is_exactly_the_sensors(kind):
-    result, changed = teamwork.run(0.5, 3, teamwork.new_network(kind, 1))
-    assert changed == 0
+
+def noisy_brain(kind, margin=0.0, size=1.0):
+    network = dqn.Network([teamwork.SIZE[kind], 16, 1], np.random.default_rng(1))
+    network.layers[-1][0] *= size
+    return teamwork.Brain(kind, [network], margin)
+
+
+@pytest.mark.parametrize("brain", [teamwork.Brain(), noisy_brain("ai", 1e9)],
+                         ids=["untrained", "never sure enough"])
+def test_without_a_clear_prediction_it_is_exactly_the_sensors(brain):
+    result, early, held = teamwork.run(0.5, 3, brain)
+    assert early == held == 0
     assert result == simulate(0.5, 3, plan_for("actuated", 0.5))
 
 
-@pytest.mark.parametrize("kind", ["ai", "static"])
-def test_adjusted_greens_stay_within_limits(kind, monkeypatch):
-    seen = []
-    step = teamwork.Adjusted.step
+@pytest.mark.parametrize("kind", KINDS)
+def test_overruled_greens_stay_within_limits(kind, monkeypatch):
+    greens = []
+    step = teamwork.Overruled.step
 
     def record(self, quiet, asking=()):
-        before = self.stage, self.part, self.elapsed
+        stage, part, elapsed = self.stage, self.part, self.elapsed
         state = step(self, quiet, asking)
-        if before[1] == 0 and self.part == 1:
-            seen.append((self.name, before[0], before[2]))
+        if part == 0 and self.part == 1:
+            greens.append((self.name, stage, elapsed))
         return state
 
-    monkeypatch.setattr(teamwork.Adjusted, "step", record)
-    network = teamwork.new_network(kind, 1)
-    network.layers[-1][0][:] = np.random.default_rng(1).normal(0, 1, network.layers[-1][0].shape)
-    _, changed = teamwork.run(0.5, 3, network)
-    assert changed > 0 and len(seen) > 100
-    for name, stage, green in seen:
+    monkeypatch.setattr(teamwork.Overruled, "step", record)
+    _, early, held = teamwork.run(0.5, 3, noisy_brain(kind))
+    assert early + held > 0 and len(greens) > 100
+    for name, stage, green in greens:
         if STAGES[name][stage]["watch"]:
-            assert min_green(STAGES[name][stage]) <= green <= MAX_GREEN + 1
+            assert min_green(STAGES[name][stage]) <= green <= MAX_GREEN
         else:
             assert green == 15
 
 
-def test_static_uses_the_shift_of_its_own_level():
-    network = teamwork.new_network("static", 1)
-    network.layers[0][0][DEMAND_LEVELS.index(1.0)::len(DEMAND_LEVELS)] = 1.0
-    assert teamwork.run(0.5, 3, network)[1] == 0
-
-
-@pytest.mark.parametrize("kind", ["ai", "static"])
-def test_learning_prefers_the_shift_that_pays(kind):
-    """Made-up decisions where longer greens pay: the first output must rise."""
-    rng = np.random.default_rng(0)
-    actor = teamwork.new_network(kind, 1)
-    critic = train.dqn.Network([4, 8, 1], rng)
-    seen = np.zeros((400, teamwork.SIZE[kind]))
-    seen[:, 0] = 1
-    shifts = rng.normal(0, 0.3, (400, 2))
-    states = np.zeros((401, 4))
-    rewards = np.append(shifts[:, 0], 0)
-    lot = [(np.arange(400) * 5.0, seen, shifts, states, rewards)]
-    train.learn(actor, critic, (train.Adam(actor), train.Adam(critic)), [lot] * 5, 0.3, 1e-2, rng)
-    longer, wider = actor(seen[:1])[0]
-    assert longer > 0.02 and abs(wider) < longer
+def test_saved_brain_gives_the_same_answers(tmp_path):
+    brain = noisy_brain("ai", 0.2)
+    brain.save(tmp_path / "brain.npz")
+    again = teamwork.Brain.load(tmp_path / "brain.npz")
+    seen = np.random.default_rng(0).random(teamwork.SIZE["ai"])
+    assert again.kind == "ai" and again.margin == 0.2
+    assert again(seen) == pytest.approx(brain(seen), rel=1e-5)

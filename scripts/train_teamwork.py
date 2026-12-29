@@ -1,238 +1,201 @@
-"""Train the `sensors_ai` network, or its control experiment `static`.
+"""Train `sensors_ai`, or its control experiment `static`, by trying both choices.
 
-Method: proximal policy optimisation (PPO) with one network for all three junctions. In training
-the AI's shifts get random noise, and shifts that did better than expected become more likely.
-"Better" means fewer weighted vehicles in the whole corridor, or queued outside it, over the next
-minutes. That is the shared goal: the weights are those of `simulate.score`.
+Each round:
+1. Play new training traffic with the AI so far (round 1: the sensors alone). At random decision
+   seconds, copy the simulation, make the opposite choice in the copy and compare
+   (`teamwork.Laboratory`). This gives examples: what was seen, and what ending the green was worth.
+2. Fit five small networks to all examples so far, newer rounds counting more.
+3. Try several margins on validation seeds 201-206 at every traffic level. The best AI is kept.
 
-Each round plays 32 runs, four per traffic level, on new seeds from 1,000,000 x run number.
-Every 10 rounds the AI, without noise, plays validation seeds 201-206 at every level, and the
-best checkpoint is kept. Comparison seeds (1-30) are never used here.
+Worth = weighted vehicle-seconds saved in the next 5 minutes, plus those saved later in queues that
+last longer.
 
-Usage: python scripts/train_teamwork.py --run 1 [--kind static] [--rounds 150] [--workers 4]
-It saves after every round. Start the same command again to continue where it stopped.
+Training seeds start at 10,000,000 x run number. Comparison seeds (1-30) are never used here.
+Both kinds are trained from the same examples when they have the same run number and round 1; after
+that each plays its own rounds.
+
+Usage: python scripts/train_teamwork.py --run 1 [--kind static] [--rounds 5] [--workers 4]
+It saves as it goes. Start the same command again to continue where it stopped.
 """
-import fast  # noqa: F401  (must come first)
+import fast
 
 import argparse
 import csv
 import json
 import os
 import pickle
-import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from pathlib import Path
 
 import numpy as np
 
-import actuated
 import dqn
-import make_demand
-import signals
 import teamwork
-from common import DEMAND_LEVELS, NET, ROOT, binary
+from common import DEMAND_LEVELS, ROOT
 from compare import plan_for
 from simulate import score, simulate
 
 FOLDER = ROOT / "results" / "sensors_ai"
-RUNS_PER_LEVEL = 4
-EPISODE_END = 5400       # up to level 0.8; above it the queues also have to clear
-LONG_EPISODE_END = 9000
-NOISE = (0.2, 0.08)      # size of the random shifts at the start and end of training
-RATE = (6e-4, 1e-4)
-DISCOUNT = 0.998         # per second: looks about 8 minutes ahead
-SMOOTHING = 0.98         # per 5 seconds (generalised advantage estimation)
-CLIP, PASSES, BATCH = 0.2, 4, 2048
-COST_SCALE = 0.02
+RUNS_PER_LEVEL = 5
+END = {x: 5400 if x < 0.8 else 9000 for x in DEMAND_LEVELS}
+OLDER = ROOT / "results" / "sensors_ai"
+RUNS_PER_LEVEL = 5
+END = {x: 5400 if x < 1 else 7200 for x in DEMAND_LEVELS}
+JAM = {0.4: 60, 0.5: 60, 0.6: 100, 0.7: 300, 0.8: 600, 1.0: 1200, 1.2: 1800, 1.4: 2500}  # seconds
+OLDER = 0.6                 # an example counts this much less for every round of age
+MEMBERS, HIDDEN = 5, 64
+MARGINS = [0.05, 0.1, 0.2, 0.3]
 VALIDATION_SEEDS = [201, 202, 203, 204, 205, 206]  # not the seeds the sensors were tuned on
-CHECK_EVERY = 10
-CARS_PER_SECOND = 6735 / 3600  # at level 1.0
+WORST = 3.0                 # a jammed run counts as at most three times the sensors' score
 
 
-class Adam:
-    def __init__(self, network):
-        self.network, self.steps = network, 0
-        self.moments = [[[np.zeros_like(p), np.zeros_like(p)] for p in layer]
-                        for layer in network.layers]
-
-    def step(self, grads, rate):
-        size = np.sqrt(sum((g ** 2).sum() for layer in grads for g in layer))
-        shrink = min(1.0, 0.5 / (size + 1e-8))
-        self.steps += 1
-        for layer, slopes, moments in zip(self.network.layers, grads, self.moments):
-            for p, grad, m in zip(layer, slopes, moments):
-                grad = grad * shrink
-                m[0] += 0.1 * (grad - m[0])
-                m[1] += 0.001 * (grad ** 2 - m[1])
-                p -= rate * (m[0] / (1 - 0.9 ** self.steps)) / (
-                    np.sqrt(m[1] / (1 - 0.999 ** self.steps)) + 1e-8)
-
-
-def episode(job):
-    """One training run: decisions (time, inputs, shift) and the corridor every 5 seconds."""
-    network, scale, seed, noise, usual = job
-    plan = plan_for("actuated", scale)
-    with tempfile.TemporaryDirectory() as tmp:
-        d = Path(tmp)
-        make_demand.write(d / "vehicles.rou.xml", scale, seed)
-        make_demand.write_stops(d / "stops.add.xml")
-        signals.write(d / "signals.add.xml")
-        actuated.write_detectors(d / "detectors.add.xml")
-        command = [binary("sumo"), "-n", str(NET), "-r", str(d / "vehicles.rou.xml"), "-a",
-                   ",".join(str(d / f"{n}.add.xml") for n in ("stops", "signals", "detectors")),
-                   "--seed", str(seed), "--step-length", "1", "--time-to-teleport", "-1",
-                   "--no-step-log", "--no-warnings", "--duration-log.disable"]
-        view, junctions = teamwork.team(plan, network, scale, noise, seed)
-        recorder = teamwork.Recorder(scale, view, usual)
-        last, step = junctions[0], junctions[0].step
-
-        def step_and_record(quiet, asking=()):
-            recorder.step()
-            return step(quiet, asking)
-
-        last.step = step_and_record
-        actuated.run(command, plan, junctions,
-                     EPISODE_END if scale < 1 else LONG_EPISODE_END)
-    decisions = [x for j in junctions for x in j.record]
-    times, seen, shifts = (np.array(x) for x in zip(*decisions))
-    level = np.eye(len(DEMAND_LEVELS))[DEMAND_LEVELS.index(scale)]
-    states = np.array([[*s, *level, i * recorder.EVERY / EPISODE_END]
-                       for i, s in enumerate(recorder.states)])
-    return times, seen, shifts, states, -np.array(recorder.costs) * COST_SCALE
-
-
-def advantages(critic, states, rewards):
-    """Per 5-second step: how much better than expected, and the target for the critic."""
-    value = critic(states)[:, 0]
-    keep = DISCOUNT ** teamwork.Recorder.EVERY
-    extra, out = 0.0, np.zeros(len(value))
-    for t in range(len(value) - 2, -1, -1):  # the last state only closes the sum
-        surprise = rewards[t] + keep * value[t + 1] - value[t]
-        extra = surprise + keep * SMOOTHING * extra
-        out[t] = extra
-    return out, out + value
+def examples(job):
+    scale, seed, brain = job
+    return teamwork.Laboratory(scale, seed, brain, END[scale]).work()
 
 
 def play(job):
-    network, scale, seed = job
-    if network is None:
-        return score(simulate(scale, seed, plan_for("actuated", scale)), 0), 0.0
-    result, changed = teamwork.run(scale, seed, network)
-    return score(result, 0), changed
+    scale, seed, brain = job
+    if brain is None:
+        return score(simulate(scale, seed, plan_for("actuated", scale)), 0), 0.0, 0.0
+    result, early, held = teamwork.run(scale, seed, brain)
+    return score(result, 0), early, held
 
 
 def play_all(pool, function, jobs):
     """Results in order. Heavy traffic runs first, so that no worker is left with it last."""
     futures = {pool.submit(function, jobs[i]): i
-               for i in sorted(range(len(jobs)), key=lambda i: -jobs[i][1])}
+               for i in sorted(range(len(jobs)), key=lambda i: -jobs[i][0])}
     out = [None] * len(jobs)
     for f in as_completed(futures):
         out[futures[f]] = f.result()
     return out
 
 
-def learn(actor, critic, adams, played, noise, rate, rng):
-    seen, shifts, gain, states, targets = [], [], [], [], []
-    for lot in played:
-        better, target = [], []
-        for times, _, _, s, r in lot:
-            a, t = advantages(critic, s, r)
-            better.append(a[np.minimum((times // teamwork.Recorder.EVERY).astype(int),
-                                       len(a) - 1)])
-            states.append(s[:-1])
-            targets.append(t[:-1])
-        better = np.concatenate(better)
-        gain.append((better - better.mean()) / (better.std() + 1e-8))  # levels count equally
-        seen.extend(x[1] for x in lot)
-        shifts.extend(x[2] for x in lot)
-    seen, shifts, gain = np.concatenate(seen), np.concatenate(shifts), np.concatenate(gain)
-    states, targets = np.concatenate(states), np.concatenate(targets)
-    before = actor(seen)
-    distance = lambda mean, i: ((shifts[i] - mean) ** 2).sum(1) / (2 * noise ** 2)
-    old = distance(before, slice(None))
-    for _ in range(PASSES):
-        for i in np.array_split(rng.permutation(len(seen)), max(1, len(seen) // BATCH)):
-            mean, layers = actor.forward(seen[i])
-            ratio = np.exp(np.clip(old[i] - distance(mean, i), -5, 5))
-            active = np.where(gain[i] > 0, ratio < 1 + CLIP, ratio > 1 - CLIP)
-            push = -(gain[i] * ratio * active)[:, None] * (shifts[i] - mean) / noise ** 2
-            adams[0].step(actor.gradients(layers, push / len(i)), rate)
-        for i in np.array_split(rng.permutation(len(states)), max(1, len(states) // 512)):
-            value, layers = critic.forward(states[i])
-            adams[1].step(critic.gradients(layers, (value - targets[i][:, None]) / len(i)), 1e-3)
-    moved = float(((actor(seen) - before) ** 2).sum(1).mean() / (2 * noise ** 2))
-    error = 1 - np.var(targets - critic(states)[:, 0]) / np.var(targets)
-    return moved, float(error), float(np.abs(actor(seen)).mean())
+def fit_one(job):
+    """One network: trained on four fifths of the runs, stopped when the rest gets worse."""
+    seen, target, weight, group, seed = job
+    rng = np.random.default_rng(seed)
+    runs = rng.permutation(np.unique(group))
+    test = np.isin(group, runs[:max(1, len(runs) // 5)])
+    learner = dqn.Network([seen.shape[1], HIDDEN, HIDDEN, 1], rng)
+    learner.layers[-1][0] *= 0.1
+    moments = [[[np.zeros_like(p), np.zeros_like(p)] for p in layer] for layer in learner.layers]
+    train = np.flatnonzero(~test)
+    chance = weight[train] / weight[train].sum()
+    error = lambda net: float(np.average((net(seen[test])[:, 0] - target[test]) ** 2,
+                                         weights=weight[test]))
+    best, kept, step = np.average(target[test] ** 2, weights=weight[test]), None, 0
+    nothing = best
+    for step in range(1, 6001):
+        i = rng.choice(train, 512, p=chance)
+        x = seen[i] + 0.02 * rng.normal(size=seen[i].shape)
+        out, layers = learner.forward(x)
+        grads = learner.gradients(layers, np.clip(out - target[i][:, None], -2, 2) / len(i))
+        for layer, slopes, moment in zip(learner.layers, grads, moments):
+            for p, g, m in zip(layer, slopes, moment):
+                m[0] += 0.1 * (g - m[0])
+                m[1] += 0.001 * (g ** 2 - m[1])
+                p -= 5e-4 * (m[0] / (1 - 0.9 ** step) / (
+                    np.sqrt(m[1] / (1 - 0.999 ** step)) + 1e-8) + 0.01 * p * (p.ndim == 2))
+        if step % 100 == 0:
+            now = error(learner)
+            if now < best:
+                best, kept, last = now, learner.copy(), step
+            elif kept is not None and step - last > 1000:
+                break
+    return kept, 1 - best / nothing
+
+
+def fit(pool, kind, rounds, seed):
+    """`rounds` is a list of rounds, each a list of (scale, seed, rows)."""
+    which = list(teamwork.SIZE).index(kind)
+    seen, target, weight, group = [], [], [], []
+    for age, lots in enumerate(reversed(rounds)):
+        for scale, run_seed, rows in lots:
+            if not rows:
+                continue
+            seen.append(np.array([r[0][which] for r in rows]))
+            target.append(np.array([(r[3] + r[4], scale) for r in rows]))
+            weight.append(np.full(len(rows), OLDER ** age))
+            group.append(np.full(len(rows), run_seed))
+    seen, target, weight, group = map(np.concatenate, (seen, target, weight, group))
+    value, scale = target.T
+    for x in np.unique(scale):      # every traffic level in units of its own spread
+        value[scale == x] /= value[scale == x].std()
+    value = np.clip(value, -3, 3)
+    fitted = list(pool.map(fit_one, [(seen, value, weight, group, [seed, i])
+                                     for i in range(MEMBERS)]))
+    networks = [n for n, _ in fitted if n is not None]
+    return teamwork.Brain(kind, networks), float(np.mean([e for _, e in fitted])), len(value)
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--run", type=int, required=True)
     p.add_argument("--kind", choices=list(teamwork.SIZE), default="ai")
-    p.add_argument("--rounds", type=int, default=150)
+    p.add_argument("--rounds", type=int, default=5)
     p.add_argument("--workers", type=int, default=os.cpu_count())
     a = p.parse_args()
+    if not fast.FAST:
+        raise SystemExit("training needs libsumo; see docs/reproduce.md")
     FOLDER.mkdir(parents=True, exist_ok=True)
     name = f"{a.kind}_run{a.run}"
-    state_file, log_file = FOLDER / f"{name}_state.pickle", FOLDER / f"{name}_training.csv"
+    work = ROOT / "work" / f"run{a.run}"        # not in git: large, and can be made again
+    work.mkdir(parents=True, exist_ok=True)
+    log_file = FOLDER / f"{name}_training.csv"
     cases = [(x, s) for x in DEMAND_LEVELS for s in VALIDATION_SEEDS]
+    started = time.time()
+    say = lambda *x: print(f"{name} {time.time() - started:5.0f}s", *x, flush=True)
 
     with ProcessPoolExecutor(a.workers) as pool:
         base_file = FOLDER / "validation_sensors.json"
         if not base_file.exists():
-            values = play_all(pool, play, [(None, *c) for c in cases])
+            values = play_all(pool, play, [(*c, None) for c in cases])
             base_file.write_text(json.dumps({f"{x}/{s}": v[0] for (x, s), v in zip(cases, values)},
                                             indent=1) + "\n")
         base = np.array(list(json.loads(base_file.read_text()).values()))
 
-        level_score = base.reshape(len(DEMAND_LEVELS), -1).mean(1)
-        usual = {x: (v + 60) * x * CARS_PER_SECOND for x, v in zip(DEMAND_LEVELS, level_score)}
-
-        if state_file.exists():
-            actor, critic, adams, done, best, history = pickle.loads(state_file.read_bytes())
-            print(f"continuing after round {done}, best {best:.4f}", flush=True)
-        else:
-            actor = teamwork.new_network(a.kind, a.run)
-            critic = dqn.Network([teamwork.CORRIDOR + teamwork.Recorder.EXTRA + len(DEMAND_LEVELS) + 1, 64, 64, 1],
-                                 np.random.default_rng([a.run, 1]))
-            adams, done, best, history = (Adam(actor), Adam(critic)), 0, 1.0, []
-
-        for k in range(done, a.rounds):
-            started, rng = time.time(), np.random.default_rng([a.run, k])
-            part = k / max(a.rounds - 1, 1)
-            noise, rate = (x[0] + (x[1] - x[0]) * part for x in (NOISE, RATE))
-            jobs = [(actor, x, 1_000_000 * a.run + 1000 * k + 10 * n + i, noise, usual[x])
-                    for n, x in enumerate(DEMAND_LEVELS) for i in range(RUNS_PER_LEVEL)]
-            played = play_all(pool, episode, jobs)
-            lots = [played[i:i + RUNS_PER_LEVEL] for i in range(0, len(played), RUNS_PER_LEVEL)]
-            moved, explained, size = learn(actor, critic, adams, lots, noise, rate, rng)
-            row = {"round": k + 1, "noise": round(noise, 3), "policy_change": round(moved, 4),
-                   "critic_explains": round(explained, 3), "mean_shift": round(size, 4),
-                   "cost": round(float(-np.mean([x[4].sum() for x in played])), 3),
-                   "validation_ratio": "", "greens_changed": "",
-                   **{f"ratio_{x}": "" for x in DEMAND_LEVELS}}
-            if (k + 1) % CHECK_EVERY == 0:
-                out = np.array(play_all(pool, play, [(actor, *c) for c in cases]))
-                by_level = (out[:, 0] / base).reshape(len(DEMAND_LEVELS), -1).mean(1)
-                row["validation_ratio"] = round(float(by_level.mean()), 4)
-                row["greens_changed"] = round(float(out[:, 1].mean()), 3)
-                row.update({f"ratio_{x}": round(float(v), 4)
-                            for x, v in zip(DEMAND_LEVELS, by_level)})
-                if by_level.mean() < best:
-                    best = float(by_level.mean())
-                    actor.save(FOLDER / f"{name}.npz")
-            history.append(row)
+        brain, best, history, rounds = teamwork.Brain(a.kind), 1.0, [], []
+        for k in range(1, a.rounds + 1):
+            data = work / ("round1.pickle" if k == 1 else f"{a.kind}_round{k}.pickle")
+            if not data.exists():
+                seeds = 10_000_000 * a.run + 1000 * k + 500 * (a.kind == "static" and k > 1)
+                jobs = [(x, seeds + 10 * n + i, brain) for n, x in enumerate(DEMAND_LEVELS)
+                        for i in range(RUNS_PER_LEVEL)]
+                rows = play_all(pool, examples, jobs)
+                data.write_bytes(pickle.dumps([(j[0], j[1], r) for j, r in zip(jobs, rows)]))
+                say(f"round {k}: {sum(map(len, rows))} examples")
+            rounds.append(pickle.loads(data.read_bytes()))
+            done = work / f"{name}_after{k}.pickle"
+            if done.exists():
+                brain, best, history = pickle.loads(done.read_bytes())
+                continue
+            brain, explained, count = fit(pool, a.kind, rounds, 1000 * a.run + k)
+            say(f"round {k}: networks explain {explained:.3f} of unseen runs, {count} examples")
+            tried = []
+            for margin in MARGINS:
+                brain.margin = margin
+                out = np.array(play_all(pool, play, [(*c, brain) for c in cases]))
+                ratio = np.minimum(out[:, 0] / base, WORST).reshape(len(DEMAND_LEVELS), -1).mean(1)
+                tried.append((float(ratio.mean()), margin))
+                history.append({"round": k, "examples": count, "explained": round(explained, 3),
+                                "margin": margin, "validation_ratio": round(float(ratio.mean()), 4),
+                                "ended_early": round(float(out[:, 1].mean()), 3),
+                                "held": round(float(out[:, 2].mean()), 3),
+                                **{f"ratio_{x}": round(float(v), 3)
+                                   for x, v in zip(DEMAND_LEVELS, ratio)}})
+                say(history[-1])
+                if ratio.mean() < best:
+                    best = float(ratio.mean())
+                    brain.save(FOLDER / f"{name}.npz")
+            brain.margin = min(tried)[1]        # the next round learns from this one's play
             with open(log_file, "w", newline="") as f:
-                w = csv.DictWriter(f, list(row))
+                w = csv.DictWriter(f, list(history[0]))
                 w.writeheader()
                 w.writerows(history)
-            temporary = FOLDER / f"{name}_saving.pickle"
-            temporary.write_bytes(pickle.dumps((actor, critic, adams, k + 1, best, history)))
-            os.replace(temporary, state_file)
-            print(f"{name} {k + 1}/{a.rounds} {time.time() - started:.0f}s",
-                  {x: v for x, v in row.items() if v != "" and x != "round"}, flush=True)
-    print("done", flush=True)
+            done.write_bytes(pickle.dumps((brain, best, history)))
+    say(f"done, best validation ratio {best:.4f}")
 
 
 if __name__ == "__main__":
