@@ -2,5 +2,4 @@ __pycache__/
 .venv/
 .pytest_cache/
 *.log
-results/sensors_ai/*_state.npz
-results/sensors_ai/*_saving.npz
+results/sensors_ai/*_saving.pickle

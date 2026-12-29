@@ -3,16 +3,17 @@
 Design: docs/sensors-plus-ai-design.md.
 
 Every junction runs the tuned sensor rule of actuated.py: end a green after a gap in traffic, or
-at its maximum. Once per second the AI looks at all three junctions and may shift those two
-settings, the gap and the maximum green. It cannot change stage order, minimum greens, yellow,
-all-red or the pedestrian stage, and no maximum passes 90 s.
+at its maximum. When a green passes its minimum, and every 5 seconds after that, the AI looks at
+all three junctions and may shift those two settings for this green. It cannot change stage order,
+minimum greens, yellow, all-red or the pedestrian stage, and no maximum passes 90 s.
 
-The AI is a policy with one weight per input. With all weights at zero it changes nothing, so an
-untrained AI is exactly the sensor-based control (tests/test_teamwork.py).
+One small neural network serves all three junctions. Its last layer starts at zero, which changes
+nothing, so an untrained AI is exactly the sensor-based control (tests/test_teamwork.py).
 
-`Static` is the control experiment: the same trainer and the same two settings, but one fixed
-shift per traffic level and no view of the traffic. It shows how much of a gain is only extra
-tuning of the sensors.
+Two kinds of network:
+  ai      sees the traffic at all three junctions
+  static  control experiment: sees only which stage and traffic level it is, so it can learn one
+          fixed shift for each. It shows how much of a gain is only extra tuning of the sensors.
 """
 from unittest.mock import patch
 
@@ -21,16 +22,20 @@ import sumolib
 import traci
 import traci.constants as tc
 
+import dqn
+import make_demand
 import simulate
 from actuated import Junction, detector_lanes
 from common import DEMAND_LEVELS, ENTRIES, NET, find_edge
 from compare import plan_for
-from rl import MAX_GREEN
+from rl import MAX_GREEN, weights as entry_weights
 from signals import STAGES, min_green, stage_greens
 
-LIMIT = 2.0         # a setting changes at most by a factor exp(2), about 7
+DECIDE_EVERY = 5
+LIMIT = 1.5         # a setting changes at most by a factor exp(1.5), about 4.5
 GAP_RANGE = 1, 10   # seconds
 CAR = 7.5           # metres of lane per standing car
+HIDDEN = 64
 
 # Stretches of road the AI looks at, and the entry whose outside queue belongs to each.
 STRETCH = {
@@ -61,13 +66,16 @@ SERVES = {
     ("J3_elbasan", 2): (["bridge_3"], ["west_3_to_1", "east_exit"]),
     ("J3_elbasan", 3): (["east_2_to_3", "zhan_entry"], ["east_exit", "west_3_to_1"]),
 }
-RING_STAGE = {"J1_boulevard": 2, "J2_church": 0, "J3_elbasan": 3}
-INPUTS = ["always 1", "vehicles on the roads this green empties", "queue outside those roads",
-          "vehicles on this junction's other roads", "queue outside those other roads",
-          "vehicles on the roads this green fills", "queue outside the whole model",
-          "vehicles in the whole model", "next junction gives green to the ring road",
-          "third junction gives green to the ring road"]
-SHAPE = {"ai": (len(SERVES), len(INPUTS), 2), "static": (len(SERVES), len(DEMAND_LEVELS), 2)}
+DECISIONS = list(SERVES)
+CORRIDOR = len(STRETCH) + len(ENTRIES) + sum(len(s) + 1 for s in STAGES.values())
+SIZE = {"ai": len(DECISIONS) + 7 + 5 + CORRIDOR, "static": len(DECISIONS) * len(DEMAND_LEVELS)}
+
+
+def new_network(kind, seed):
+    network = dqn.Network([SIZE[kind], HIDDEN, HIDDEN, 2] if kind == "ai" else [SIZE[kind], 2],
+                          np.random.default_rng(seed))
+    network.layers[-1][0][:] = 0
+    return network
 
 
 def squash(vehicles):
@@ -83,7 +91,7 @@ class View:
         self.room = {name: sum(net.getEdge(e).getLength() * net.getEdge(e).getLaneNumber()
                                for e in edges) / CAR for name, (edges, _) in STRETCH.items()}
         self.entries = {name: find_edge(net, way) for name, way in ENTRIES.items()}
-        self.time = None
+        self.time, self.junctions = None, []
 
     def start(self):
         for edges, _ in STRETCH.values():
@@ -95,61 +103,74 @@ class View:
         if now == self.time:
             return
         self.time = now
-        waiting = {name: len(traci.edge.getPendingVehicles(edge))
+        waiting = {name: squash(len(traci.edge.getPendingVehicles(edge)))
                    for name, edge in self.entries.items()}
         seen = traci.edge.getAllSubscriptionResults()
-        count = {name: sum(seen[e][tc.LAST_STEP_VEHICLE_NUMBER] for e in edges)
-                 for name, (edges, _) in STRETCH.items()}
-        self.full = {name: min(1.0, n / self.room[name]) for name, n in count.items()}
-        self.outside = {name: squash(waiting[entry]) if entry else 0.0
+        self.full = {name: min(1.0, sum(seen[e][tc.LAST_STEP_VEHICLE_NUMBER] for e in edges)
+                               / self.room[name]) for name, (edges, _) in STRETCH.items()}
+        self.outside = {name: waiting[entry] if entry else 0.0
                         for name, (_, entry) in STRETCH.items()}
-        self.all_outside = squash(sum(waiting.values())) / 1.5
-        self.all_inside = sum(count.values()) / sum(self.room.values())
+        self.queues = list(waiting.values())
 
-    def inputs(self, name, stage, others):
+    def corridor(self):
+        """Roads, outside queues and the stage of every junction."""
+        self.update()
+        values = [*self.full.values(), *self.queues]
+        for j in self.junctions:
+            values.extend(float(k == j.stage) for k in range(len(STAGES[j.name])))
+            values.append((j.elapsed if j.part == 0 else 0) / 60)
+        return values
+
+    def around(self, name, stage):
+        """The same roads as this green sees them."""
         self.update()
         empties, fills = SERVES[name, stage]
         rivals = {r for (j, k), (roads, _) in SERVES.items() if j == name and k != stage
                   for r in roads} - set(empties)
-        top = lambda table, roads: max((table[r] for r in roads), default=0.0)
-        return np.array([1.0, top(self.full, empties), top(self.outside, empties),
-                         top(self.full, rivals), top(self.outside, rivals), top(self.full, fills),
-                         self.all_outside, self.all_inside,
-                         *(float(o.stage == RING_STAGE[o.name] and o.part == 0) for o in others)])
-
-
-class Locked(Exception):
-    """No vehicle has reached its destination for a long time."""
+        mean = lambda table, roads: sum(table[r] for r in roads) / max(len(roads), 1)
+        return [mean(self.full, empties), mean(self.outside, empties), mean(self.full, rivals),
+                mean(self.outside, rivals), mean(self.full, fills),
+                max(self.full[r] for r in fills), max(self.full[r] for r in empties)]
 
 
 class Adjusted(Junction):
-    """A sensor-run junction whose gap and maximum green the policy may shift."""
+    """A sensor-run junction whose gap and maximum green the network may shift."""
 
     log = None
 
-    def __init__(self, tls, plan, net, weights, view=None, level=None,
-                 patience=None):
+    def __init__(self, tls, plan, net, network, view, level, explore=0.0, rng=None):
         name = tls.getID()
         loops = [[loop for a in stage["watch"] for loop, _, _ in detector_lanes(net, a)]
                  for stage in STAGES[name]]
         super().__init__(tls, list(stage_greens(net, plan)[name]), loops, plan["max_gap"])
         self.tuned = list(self.maximum), self.max_gap
-        self.view, self.level = view, level
-        self.weights = {k: weights[i] for i, (j, k) in enumerate(SERVES) if j == name}
+        self.network, self.view, self.level = network, view, level
+        self.explore, self.rng, self.record = explore, rng, []
+        self.static = network.layers[0][0].shape[0] == SIZE["static"]
         self.others = []
-        self.patience, self.idle = patience, 0
-        self.greens, self.changed = 0, 0  # finished greens, and those the sensors would not match
+        self.shift = np.zeros(2)
+        self.greens, self.changed, self.differs = 0, 0, False
+        view.junctions.append(self)
 
     def start(self):
-        if self.view and self.name == next(iter(STAGES)):
+        if self.name == next(iter(STAGES)):
             self.view.start()
 
-    def step(self, quiet, asking=()):
-        if self.patience:
-            self.idle = 0 if traci.simulation.getArrivedNumber() else self.idle + 1
-            if self.idle > self.patience:
-                raise Locked
-        return super().step(quiet, asking)
+    def inputs(self, quiet):
+        which = DECISIONS.index((self.name, self.stage))
+        if self.static:
+            values = np.zeros(SIZE["static"])
+            values[which * len(DEMAND_LEVELS) + self.level] = 1
+            return values
+        gap = lambda loops: min(10.0, min((quiet[x] for x in loops), default=10.0)) / 10
+        maximum, tuned_gap = self.tuned
+        return np.array([
+            *(float(k == which) for k in range(len(DECISIONS))),
+            *self.view.around(self.name, self.stage),
+            self.elapsed / 60, maximum[self.stage] / 60, tuned_gap / 10,
+            gap(self.loops[self.stage]),
+            gap([x for k, loops in enumerate(self.loops) if k != self.stage for x in loops]),
+            *self.view.corridor()])
 
     def finished(self, quiet, asking):
         stage = STAGES[self.name][self.stage]
@@ -158,18 +179,18 @@ class Adjusted(Junction):
         maximum, gap = self.tuned
         self.maximum[self.stage], self.max_gap = maximum[self.stage], gap
         alone = super().finished(quiet, asking)
-        weights = self.weights[self.stage]
-        if self.view:
-            others = [o for o in self.others if o.name != self.name]
-            shift = self.view.inputs(self.name, self.stage, others) @ weights
-        else:
-            shift = weights[self.level]
-        longer, wider = np.exp(np.clip(shift, -LIMIT, LIMIT))
+        if (self.elapsed - min_green(stage)) % DECIDE_EVERY == 0:
+            seen = self.inputs(quiet)
+            self.shift = self.network(seen[None])[0]
+            if self.explore:
+                self.shift = self.shift + self.explore * self.rng.normal(size=2)
+                self.record.append((traci.simulation.getTime(), seen, self.shift))
+        longer, wider = np.exp(np.clip(self.shift, -LIMIT, LIMIT))
         self.maximum[self.stage] = float(np.clip(maximum[self.stage] * longer,
                                                  min_green(stage), MAX_GREEN))
         self.max_gap = float(np.clip(gap * wider, *GAP_RANGE))
         done = super().finished(quiet, asking)
-        self.differs = getattr(self, "differs", False) or done != alone
+        self.differs |= done != alone
         if done:
             self.greens += 1
             self.changed += self.differs
@@ -177,24 +198,48 @@ class Adjusted(Junction):
         return done
 
 
-def run(scale, seed, weights, kind="ai", guess_factor=1.0, patience=None, **options):
-    """One run: (measurements, share of greens that ended at another second than the sensors
-    would have ended them). With `patience`, raises Locked after that many seconds in which no
-    vehicle arrives; training uses it to skip the rest of a jammed run."""
-    plan = {**plan_for("actuated", scale), "type": "rl", "agents": dict.fromkeys(STAGES)}
+class Recorder:
+    """For training: every 5 seconds the corridor's state, and what arrived since."""
+
+    EVERY = 5
+
+    def __init__(self, scale, view):
+        net = sumolib.net.readNet(str(NET))
+        by_way, _ = entry_weights(net, scale, False)
+        self.car = [by_way[edges[0].split("#")[0]] for edges, _ in make_demand.car_flows(net)]
+        self.bus = [by_way[b["from_way"]] for b in make_demand.read("buses.csv")]
+        self.view, self.scale, self.states, self.rewards = view, scale, [], []
+
+    def weight(self, vehicle):
+        kind, number = vehicle[:3], int(vehicle[3:].split(".")[0])
+        return (self.bus if kind == "bus" else self.car)[number]
+
+    def step(self):
+        """Called once per simulated second."""
+        now = int(traci.simulation.getTime())
+        if now % self.EVERY == 0:
+            self.states.append(self.view.corridor())
+            self.rewards.append(0.0)
+        if self.rewards:
+            self.rewards[-1] += sum(self.weight(v) for v in traci.simulation.getArrivedIDList()
+                                    ) / self.scale
+
+
+def team(plan, network, scale, explore=0.0, seed=0):
     net = sumolib.net.readNet(str(NET), withPrograms=True)
     signals = {t.getID(): t for t in net.getTrafficLights()}
-    weights = np.reshape(weights, SHAPE[kind])
-    view = View() if kind == "ai" else None
-    made = []
+    view = View()
+    return view, [Adjusted(signals[j], plan, net, network, view, DEMAND_LEVELS.index(scale),
+                           explore, np.random.default_rng([seed, i])) for i, j in enumerate(STAGES)]
 
-    def make(name, *_, **__):
-        made.append(Adjusted(signals[name], plan, net, weights, view, DEMAND_LEVELS.index(scale),
-                             patience))
-        return made[-1]
 
-    with patch.object(simulate.rl, "Agent", make), \
-            patch.object(simulate.dqn.Network, "load", lambda path: None), \
-            patch.dict(plan, {"agents": dict.fromkeys(STAGES, "")}):
+def run(scale, seed, network, guess_factor=1.0, **options):
+    """One run: (measurements, share of greens that did not end at the second the sensors would
+    have chosen)."""
+    plan = {**plan_for("actuated", scale), "type": "rl", "agents": dict.fromkeys(STAGES, "")}
+    _, made = team(plan, network, scale)
+    by_name = {a.name: a for a in made}
+    with patch.object(simulate.rl, "Agent", lambda name, *_, **__: by_name[name]), \
+            patch.object(simulate.dqn.Network, "load", lambda path: None):
         result = simulate.simulate(scale, seed, plan, guess_factor, **options)
     return result, sum(a.changed for a in made) / sum(a.greens for a in made)

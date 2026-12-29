@@ -57,3 +57,19 @@ view.**
    0.15 often jammed the model (mean training ratio 1.25) and jammed runs took minutes. Changed:
    random changes 0.08, step 0.02 (was 0.04), and a training run now ends as jammed after 400 s
    without an arrival. Validation and comparison runs are never cut short.
+2. 2026-12-29, evolution strategies with those settings, stopped after 11 of 30 rounds. Validation
+   at round 10 was 1.042 (4% worse than the sensors) and the weights moved without direction. In a
+   check of 16 random changes, none clearly beat the sensors and most were worse. So the tuned
+   sensors sit near a local best, and scoring only whole runs gives too weak a signal.
+   Log: `results/sensors_ai/failed_pilots/`.
+3. 2026-12-29, **method changed to PPO**, before any comparison run. It replaces "Method",
+   "policy of 180 weights", "144 numbers", "16 pairs of runs a round" and "once per second" above:
+   - One neural network (two layers of 64) serves all three junctions. Its last layer starts at zero, so it
+     still starts exactly as the sensors.
+   - It decides when a green passes its minimum and every 5 s after that. It sees more detail (all
+     14 road stretches, all outside queues, all stages, the detectors' gaps).
+   - It learns from every decision: more weighted vehicles arriving anywhere in the corridor in
+     the next minutes is good. The weights are those of the shared score.
+   - `static` uses the same trainer and budget but sees only stage and traffic level.
+   - 32 runs a round, four per level.
+   Everything under "Training and choosing" and "Comparison" stays, apart from the pairs.

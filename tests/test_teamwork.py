@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import teamwork
+import train_teamwork as train
 from common import DEMAND_LEVELS
 from compare import plan_for
 from rl import MAX_GREEN
@@ -16,7 +17,7 @@ from simulate import simulate
 
 @pytest.mark.parametrize("kind", ["ai", "static"])
 def test_untrained_is_exactly_the_sensors(kind):
-    result, changed = teamwork.run(0.5, 3, np.zeros(teamwork.SHAPE[kind]), kind)
+    result, changed = teamwork.run(0.5, 3, teamwork.new_network(kind, 1))
     assert changed == 0
     assert result == simulate(0.5, 3, plan_for("actuated", 0.5))
 
@@ -34,8 +35,9 @@ def test_adjusted_greens_stay_within_limits(kind, monkeypatch):
         return state
 
     monkeypatch.setattr(teamwork.Adjusted, "step", record)
-    weights = np.random.default_rng(1).normal(0, 1.0, teamwork.SHAPE[kind])
-    _, changed = teamwork.run(0.5, 3, weights, kind)
+    network = teamwork.new_network(kind, 1)
+    network.layers[-1][0][:] = np.random.default_rng(1).normal(0, 1, network.layers[-1][0].shape)
+    _, changed = teamwork.run(0.5, 3, network)
     assert changed > 0 and len(seen) > 100
     for name, stage, green in seen:
         if STAGES[name][stage]["watch"]:
@@ -45,6 +47,23 @@ def test_adjusted_greens_stay_within_limits(kind, monkeypatch):
 
 
 def test_static_uses_the_shift_of_its_own_level():
-    weights = np.zeros(teamwork.SHAPE["static"])
-    weights[:, DEMAND_LEVELS.index(1.0)] = 1.0
-    assert teamwork.run(0.5, 3, weights, "static")[1] == 0
+    network = teamwork.new_network("static", 1)
+    network.layers[0][0][DEMAND_LEVELS.index(1.0)::len(DEMAND_LEVELS)] = 1.0
+    assert teamwork.run(0.5, 3, network)[1] == 0
+
+
+@pytest.mark.parametrize("kind", ["ai", "static"])
+def test_learning_prefers_the_shift_that_pays(kind):
+    """Made-up decisions where longer greens pay: the first output must rise."""
+    rng = np.random.default_rng(0)
+    actor = teamwork.new_network(kind, 1)
+    critic = train.dqn.Network([4, 8, 1], rng)
+    seen = np.zeros((400, teamwork.SIZE[kind]))
+    seen[:, 0] = 1
+    shifts = rng.normal(0, 0.3, (400, 2))
+    states = np.zeros((401, 4))
+    rewards = np.append(shifts[:, 0], 0)
+    lot = [(np.arange(400) * 5.0, seen, shifts, states, rewards)]
+    train.learn(actor, critic, (train.Adam(actor), train.Adam(critic)), [lot] * 5, 0.3, 1e-2, rng)
+    longer, wider = actor(seen[:1])[0]
+    assert longer > 0.02 and abs(wider) < longer
