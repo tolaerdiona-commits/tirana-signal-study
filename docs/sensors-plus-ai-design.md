@@ -105,3 +105,12 @@ view.**
 8. 2026-12-29: as 7, with two safeguards. The networks' answer is moved towards zero by how much they
    disagree. Each traffic level gets its own margin, as the sensors have their own plan for each, and
    a level where validation is not better than the sensors by more than one standard error is left to the sensors.
+   Validation, round 1, best margin per level: 0.99 at 0.4, 0.97 at 0.5 and 0.8, 0.98 to 0.99 at
+   0.6 and 0.7, and the levels from 1.0 up left to the sensors. Round 2 was better up to 0.6 (0.96 at 0.5) but
+   worse at 0.7 and above. Log: `results/sensors_ai/failed_pilots/try_both_choices.log`.
+9. 2026-12-29, **the final design, used for runs 1 to 3 and `static`**, three rounds each. As 8, and:
+   - Each level keeps the round and margin that did best on validation.
+   - A queue counts as over only when its entry has been free for 120 s. Before, one second without
+     a waiting car ended it, so the cost of a queue that comes and goes was missed.
+   - Careful margins are tried first, and a level that does worse than 1.03 skips the bolder ones.
+   `static` learns from the same round 1 as AI run 1, then plays its own rounds.

@@ -80,39 +80,46 @@ SIZE = {"ai": len(DECISIONS) + 7 + 6 + CORRIDOR,
 
 
 class Brain:
-    """Several networks that vote. Positive output: ending the green now is better.
+    """Groups of networks that vote. Positive output: ending the green now is better.
 
-    The answer is their average, moved towards zero by how much they disagree. `margins` has one
-    number per traffic level: how sure the AI must be there before it overrules the sensors. The
-    sensors are tuned for every level too. An infinite margin leaves that level to the sensors.
+    The answer is a group's average, moved towards zero by how much its networks disagree.
+    `plan` has one entry per traffic level, as the sensors have a tuned plan for each: which group
+    to ask, and the margin, how sure it must be before it overrules the sensors. None leaves the
+    level to the sensors.
     """
 
-    def __init__(self, kind="ai", networks=(), margins=None):
-        self.kind, self.networks = kind, list(networks)
-        self.margins = margins or [float("inf")] * len(DEMAND_LEVELS)
+    def __init__(self, kind="ai", groups=(), plan=None):
+        self.kind, self.groups = kind, [list(g) for g in groups]
+        self.plan = plan or [None] * len(DEMAND_LEVELS)
 
-    def __call__(self, seen):
-        votes = np.array([n(seen[None])[0, 0] for n in self.networks])
+    def gain(self, group, seen):
+        votes = np.array([n(seen[None])[0, 0] for n in self.groups[group]])
         mean = votes.mean()
         return float(np.sign(mean) * max(0.0, abs(mean) - votes.std()))
 
     def save(self, path):
-        np.savez_compressed(path, about=json.dumps({"kind": self.kind, "margins": self.margins}),
-                            **{f"n{i}_{n}{k}": v.astype(np.float32)
-                               for i, net in enumerate(self.networks)
+        used = sorted({x[0] for x in self.plan if x})
+        plan = [[used.index(x[0]), x[1]] if x else None for x in self.plan]
+        np.savez_compressed(path, about=json.dumps({"kind": self.kind, "plan": plan}),
+                            **{f"g{g}_n{i}_{n}{k}": v.astype(np.float32)
+                               for g, group in enumerate(used)
+                               for i, net in enumerate(self.groups[group])
                                for k, layer in enumerate(net.layers) for n, v in zip("wb", layer)})
 
     @classmethod
     def load(cls, path):
         with np.load(path) as f:
-            about, networks = json.loads(str(f["about"])), []
-            while f"n{len(networks)}_w0" in f.files:
-                i, net = len(networks), object.__new__(dqn.Network)
-                depth = sum(x.startswith(f"n{i}_w") for x in f.files)
-                net.layers = [[f[f"n{i}_w{k}"].astype(float), f[f"n{i}_b{k}"].astype(float)]
-                              for k in range(depth)]
-                networks.append(net)
-        return cls(about["kind"], networks, about["margins"])
+            about, groups = json.loads(str(f["about"])), []
+            while f"g{len(groups)}_n0_w0" in f.files:
+                group = []
+                while (start := f"g{len(groups)}_n{len(group)}_") + "w0" in f.files:
+                    net = object.__new__(dqn.Network)
+                    depth = sum(x.startswith(start + "w") for x in f.files)
+                    net.layers = [[f[f"{start}w{k}"].astype(float), f[f"{start}b{k}"].astype(float)]
+                                  for k in range(depth)]
+                    group.append(net)
+                groups.append(group)
+        return cls(about["kind"], groups, about["plan"])
 
 
 def squash(vehicles):
@@ -217,9 +224,9 @@ class Overruled(Junction):
             return False
         else:
             done = rule
-            margin = self.brain.margins[self.level]
-            if margin < float("inf"):
-                gain = self.brain(self.inputs(quiet, rule, self.brain.kind))
+            if self.brain.plan[self.level]:
+                group, margin = self.brain.plan[self.level]
+                gain = self.brain.gain(group, self.inputs(quiet, rule, self.brain.kind))
                 if rule and gain < -margin:
                     done = False
                 elif not rule and gain > margin:
@@ -273,6 +280,7 @@ class Laboratory:
 
     AHEAD = 300
     START = 600
+    PAUSE = 120
     ASK = {True: 0.25, False: 0.025}    # chance to test a second where the green would end / go on
 
     def __init__(self, scale, seed, brain, end):
@@ -362,7 +370,9 @@ class Laboratory:
         count, rows = np.array(self.count, np.float32), []
         lasts, queued = np.zeros((len(count) + 1, count.shape[1])), np.array(self.queued)
         for t in range(len(count) - 1, -1, -1):
-            lasts[t] = np.where(queued[t], lasts[t + 1] + 1, 0)
+            # a queue is over once the entry has been free for `PAUSE` seconds
+            still = queued[t:t + self.PAUSE].any(0)
+            lasts[t] = np.where(still, lasts[t + 1] + 1, 0)
         for at, rule, done, seen, other in self.found:
             mine = count[at:at + self.AHEAD]
             if len(mine) == self.AHEAD:

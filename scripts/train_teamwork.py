@@ -5,9 +5,9 @@ Each round:
    seconds, copy the simulation, make the opposite choice in the copy and compare
    (`teamwork.Laboratory`). This gives examples: what was seen, and what ending the green was worth.
 2. Fit five small networks to all examples so far, newer rounds counting more.
-3. Try several margins on validation seeds 201-206. Each traffic level gets the margin that did
-   best there, but only if it beats the sensors by more than one standard error. Otherwise that
-   level is left to the sensors. The best AI is kept.
+3. Try several margins on validation seeds 201-206, the most careful one first. Each traffic level
+   keeps the round and margin that did best there, but only if it beats the sensors by more than
+   one standard error. Otherwise that level is left to the sensors.
 
 Worth = weighted vehicle-seconds saved in the next 5 minutes, plus those saved later in queues that
 last longer.
@@ -46,7 +46,8 @@ END = {x: 5400 if x < 1 else 7200 for x in DEMAND_LEVELS}
 JAM = {0.4: 60, 0.5: 60, 0.6: 100, 0.7: 300, 0.8: 600, 1.0: 1200, 1.2: 1800, 1.4: 2500}  # seconds
 OLDER = 0.8                 # an example counts this much less for every round of age
 MEMBERS, HIDDEN = 5, 64
-MARGINS = [0.03, 0.08, 0.15, 0.25]
+MARGINS = [0.25, 0.15, 0.08, 0.03]
+HOPELESS = 1.03             # a level this bad does not try a smaller margin
 VALIDATION_SEEDS = [201, 202, 203, 204, 205, 206]  # not the seeds the sensors were tuned on
 WORST = 3.0                 # a jammed run counts as at most three times the sensors' score
 
@@ -135,7 +136,7 @@ def fit(pool, kind, rounds, seed):
     fitted = list(pool.map(fit_one, [(seen, value, weight, group, [seed, i])
                                      for i in range(MEMBERS)]))
     networks = [n for n, _ in fitted if n is not None]
-    return teamwork.Brain(kind, networks), float(np.mean([e for _, e in fitted])), len(value)
+    return networks, float(np.mean([e for _, e in fitted])), len(value)
 
 
 def main():
@@ -162,9 +163,11 @@ def main():
             values = play_all(pool, play, [(*c, None) for c in cases])
             base_file.write_text(json.dumps({f"{x}/{s}": v[0] for (x, s), v in zip(cases, values)},
                                             indent=1) + "\n")
-        base = np.array(list(json.loads(base_file.read_text()).values()))
+        base = np.array(list(json.loads(base_file.read_text()).values())
+                        ).reshape(len(DEMAND_LEVELS), -1)
 
-        brain, best, history, rounds = teamwork.Brain(a.kind), 1.0, [], []
+        brain, history, rounds = teamwork.Brain(a.kind), [], []
+        ratio = [1.0] * len(DEMAND_LEVELS)      # best so far for each level
         for k in range(1, a.rounds + 1):
             data = work / ("round1.pickle" if k == 1 else f"{a.kind}_round{k}.pickle")
             if not data.exists():
@@ -177,41 +180,42 @@ def main():
             rounds.append(pickle.loads(data.read_bytes()))
             done = work / f"{name}_after{k}.pickle"
             if done.exists():
-                brain, best, history = pickle.loads(done.read_bytes())
+                brain, ratio, history = pickle.loads(done.read_bytes())
                 continue
-            brain, explained, count = fit(pool, a.kind, rounds, 1000 * a.run + k)
+            group, explained, count = fit(pool, a.kind, rounds, 1000 * a.run + k)
+            brain.groups.append(group)
             say(f"round {k}: networks explain {explained:.3f} of unseen runs, {count} examples")
-            ratios = {}
+            trying = list(range(len(DEMAND_LEVELS)))
             for margin in MARGINS:
-                brain.margins = [margin] * len(DEMAND_LEVELS)
-                out = np.array(play_all(pool, play, [(*c, brain) for c in cases]))
-                ratios[margin] = np.minimum(out[:, 0] / base, WORST).reshape(
-                    len(DEMAND_LEVELS), -1)
-                say(margin, "ratio by level", ratios[margin].mean(1).round(3), "early",
-                    out[:, 1].mean().round(3), "held", out[:, 2].mean().round(3))
-            chosen = []
-            for n, x in enumerate(DEMAND_LEVELS):
-                margin = min(MARGINS, key=lambda m: ratios[m][n].mean())
-                r = ratios[margin][n]
-                sure = r.mean() + r.std(ddof=1) / len(r) ** 0.5 < 1
-                chosen.append(margin if sure else float("inf"))
-                history.append({"round": k, "examples": count, "explained": round(explained, 3),
-                                "level": x, "margin": chosen[-1],
-                                "ratio": round(float(r.mean()), 4) if sure else 1.0,
-                                **{f"ratio_margin_{m}": round(float(ratios[m][n].mean()), 4)
-                                   for m in MARGINS}})
-            brain.margins = chosen          # the next round learns from this play
-            overall = float(np.mean([h["ratio"] for h in history[-len(DEMAND_LEVELS):]]))
-            say(f"round {k}: margins {chosen}, validation ratio {overall:.4f}")
-            if overall < best:
-                best = overall
+                test = teamwork.Brain(a.kind, [group], [(0, margin)] * len(DEMAND_LEVELS))
+                jobs = [(DEMAND_LEVELS[n], s, test) for n in trying for s in VALIDATION_SEEDS]
+                out = np.array(play_all(pool, play, jobs)).reshape(len(trying), -1, 3)
+                for n, played in list(zip(trying, out)):
+                    r = np.minimum(played[:, 0] / base[n], WORST)
+                    mean, error = float(r.mean()), float(r.std(ddof=1) / len(r) ** 0.5)
+                    if mean + error < 1 and mean < ratio[n]:
+                        ratio[n], brain.plan[n] = mean, (k - 1, margin)
+                    history.append({"round": k, "examples": count,
+                                    "explained": round(explained, 3), "margin": margin,
+                                    "level": DEMAND_LEVELS[n], "ratio": round(mean, 4),
+                                    "error": round(error, 4),
+                                    "ended_early": round(float(played[:, 1].mean()), 3),
+                                    "held": round(float(played[:, 2].mean()), 3)})
+                    if mean > HOPELESS:
+                        trying.remove(n)
+                say(margin, {h["level"]: h["ratio"] for h in history[-len(out):]})
+                if not trying:
+                    break
+            say(f"round {k}: plan {brain.plan}, best ratios {np.round(ratio, 3)}, "
+                f"mean {np.mean(ratio):.4f}")
+            if any(brain.plan):
                 brain.save(FOLDER / f"{name}.npz")
             with open(log_file, "w", newline="") as f:
                 w = csv.DictWriter(f, list(history[0]))
                 w.writeheader()
                 w.writerows(history)
-            done.write_bytes(pickle.dumps((brain, best, history)))
-    say(f"done, best validation ratio {best:.4f}")
+            done.write_bytes(pickle.dumps((brain, ratio, history)))
+    say(f"done, validation ratio {np.mean(ratio):.4f}")
 
 
 if __name__ == "__main__":

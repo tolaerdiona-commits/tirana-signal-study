@@ -20,7 +20,7 @@ KINDS = list(teamwork.SIZE)
 
 def noisy_brain(kind, margin=0.0):
     network = dqn.Network([teamwork.SIZE[kind], 16, 1], np.random.default_rng(1))
-    return teamwork.Brain(kind, [network], [margin] * len(DEMAND_LEVELS))
+    return teamwork.Brain(kind, [[network]], [(0, margin)] * len(DEMAND_LEVELS))
 
 
 @pytest.mark.parametrize("brain", [teamwork.Brain(), noisy_brain("ai", 1e9)],
@@ -58,5 +58,5 @@ def test_saved_brain_gives_the_same_answers(tmp_path):
     brain.save(tmp_path / "brain.npz")
     again = teamwork.Brain.load(tmp_path / "brain.npz")
     seen = np.random.default_rng(0).random(teamwork.SIZE["ai"])
-    assert again.kind == "ai" and again.margins == brain.margins
-    assert again(seen) == pytest.approx(brain(seen), rel=1e-5)
+    assert again.kind == "ai" and again.plan == [[0, 0.2]] * len(DEMAND_LEVELS)
+    assert again.gain(0, seen) == pytest.approx(brain.gain(0, seen), rel=1e-5)
