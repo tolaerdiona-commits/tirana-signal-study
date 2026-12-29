@@ -10,7 +10,7 @@ from statistics import mean, stdev
 
 from scipy.stats import t as student
 
-from common import ENTRIES, ROOT
+from common import ENTRIES, ROOT, outside_rl_training
 
 RESULTS = ROOT / "results"
 METRICS = ["car_delay_s", "car_travel_time_s", "bus_delay_s", "all_delay_s", "mean_queued_veh",
@@ -52,6 +52,7 @@ def main():
     for (factor, scale, strategy, bus_priority), runs in sorted(groups.items()):
         row = {"guess_factor": factor, "scale": scale, "strategy": strategy,
                "bus_priority": bus_priority, "runs": len(runs),
+               "outside_training": outside_rl_training(strategy, scale),
                "locked_runs": locked(runs)}
         for m in METRICS:
             row[m], row[f"{m}_low"], row[f"{m}_high"] = interval([float(r[m]) for r in runs.values()])
@@ -69,6 +70,7 @@ def main():
                 differences.append({
                     "guess_factor": factor, "scale": scale, "strategy": a[0], "bus_priority": a[1],
                     "compared_with": b[0], "compared_bus_priority": b[1],
+                    "outside_training": outside_rl_training(a[0], scale),
                     "metric": m, "difference_s": d, "low_s": low, "high_s": high,
                     "difference_pct": round(100 * d / base, 1), "locked_runs": locked(x, y)})
     save("summary.csv", summary)

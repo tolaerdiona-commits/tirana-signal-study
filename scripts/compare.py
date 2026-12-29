@@ -17,7 +17,7 @@ import csv
 import json
 from concurrent.futures import ProcessPoolExecutor
 
-from common import DEMAND_LEVELS, ROOT
+from common import DEMAND_LEVELS, ROOT, outside_rl_training
 from signals import STAGES
 from simulate import score, simulate
 
@@ -64,7 +64,7 @@ def run(case):
     strategy, bus_priority, factor, scale, seed = case
     result = simulate(scale, seed, plan_for(strategy, scale, bus_priority), factor)
     return {"strategy": strategy, "bus_priority": bus_priority, "inputs": INPUTS,
-            "guess_factor": factor, **result, "score_s": score(result, bus_priority)}
+            "outside_training": outside_rl_training(strategy, scale), "guess_factor": factor, **result, "score_s": score(result, bus_priority)}
 
 
 def repeat(case):
@@ -72,7 +72,8 @@ def repeat(case):
     plan = {**plan_for("actuated", scale), "type": "rl", "agents": corridor_agents(training_run)}
     result = simulate(scale, seed, plan)
     return {"strategy": "rl_corridor", "training_run": training_run, "bus_priority": 0,
-            "inputs": INPUTS, "guess_factor": 1.0, **result, "score_s": score(result, 0)}
+            "inputs": INPUTS,
+            "outside_training": outside_rl_training("rl_corridor", scale), "guess_factor": 1.0, **result, "score_s": score(result, 0)}
 
 
 def save(target, rows):

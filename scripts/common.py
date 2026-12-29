@@ -60,4 +60,13 @@ def car_lanes(edge):
 
 # Demand levels, as shares of the volumes in car_demand_provisional.csv. The published
 # volumes jam this model from about 0.7, so the levels bracket that point.
-DEMAND_LEVELS = [0.4, 0.5, 0.6, 0.7, 0.8, 1.0]
+DEMAND_LEVELS = [0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.2, 1.4]
+
+# The RL agents trained on traffic levels drawn from this range. RL results outside it are labelled.
+RL_TRAINING_LEVELS = (0.4, 1.0)
+
+
+def outside_rl_training(strategy, scale):
+    """1 for an RL result at a traffic level its agents never trained on."""
+    low, high = RL_TRAINING_LEVELS
+    return int(strategy.startswith("rl") and not low <= float(scale) <= high)

@@ -22,12 +22,12 @@ import dqn
 import make_demand
 import rl
 import signals
-from common import DEMAND_LEVELS, NET, ROOT, binary
+from common import DEMAND_LEVELS, NET, RL_TRAINING_LEVELS, ROOT, binary
 from compare import plan_for
 from simulate import score, simulate
 
 WORKERS = 4
-TRAINING_LEVELS = (0.4, 1.0)
+TRAINING_LEVELS = RL_TRAINING_LEVELS
 EPISODE_END = 4500
 MEMORY = 300_000
 RATE = (3e-4, 3e-5)  # learning rate at the start and end

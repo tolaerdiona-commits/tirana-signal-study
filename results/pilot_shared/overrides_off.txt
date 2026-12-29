@@ -1,0 +1,17 @@
+
+0.5 101 sensor 43.8 off 43.8 identical True offrate 0.0 untrained 217.4 unfinished 0
+0.5 102 sensor 44.4 off 44.4 identical True offrate 0.0 untrained 217.5 unfinished 0
+0.5 103 sensor 45.5 off 45.5 identical True offrate 0.0 untrained 178.1 unfinished 0
+0.5 104 sensor 46.2 off 46.2 identical True offrate 0.0 untrained 186.5 unfinished 0
+0.7 101 sensor 95.3 off 95.3 identical True offrate 0.0 untrained 261.4 unfinished 0
+0.7 102 sensor 63.2 off 63.2 identical True offrate 0.0 untrained 235.8 unfinished 0
+0.7 103 sensor 73.7 off 73.7 identical True offrate 0.0 untrained 212.2 unfinished 0
+0.7 104 sensor 80.4 off 80.4 identical True offrate 0.0 untrained 250.3 unfinished 0
+1.0 101 sensor 560.9 off 560.9 identical True offrate 0.0 untrained 613.6 unfinished 0
+1.0 102 sensor 526.3 off 526.3 identical True offrate 0.0 untrained 622.0 unfinished 0
+1.0 103 sensor 487.7 off 487.7 identical True offrate 0.0 untrained 589.5 unfinished 0
+1.0 104 sensor 479.5 off 479.5 identical True offrate 0.0 untrained 618.4 unfinished 0
+ratio overrides off 1.0 untrained 2.921
+J1_boulevard override share 0.382 | rule says keep: 260 of 36771 overridden | rule says move on: 27167 of 30010 overridden
+J2_church override share 0.02 | rule says keep: 50 of 27173 overridden | rule says move on: 421 of 3633 overridden
+J3_elbasan override share 0.591 | rule says keep: 777 of 18956 overridden | rule says move on: 29030 of 32356 overridden

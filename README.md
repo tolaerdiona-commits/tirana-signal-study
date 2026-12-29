@@ -15,11 +15,11 @@ how the model behaves, not how much time Tirana would save.**
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest tests
-python scripts/tune.py       # tune the plans for each demand level (about 75 min)
+python scripts/tune.py       # tune the plans for each demand level (one to two hours for all levels)
 python scripts/train_rl.py --run 3                  # train the RL agents (about an hour each)
 python scripts/train_rl.py --run 4 --bus-priority
 python scripts/train_corridor.py --run 1           # and --run 2, --run 3
-python scripts/compare.py    # all runs -> results/runs.csv (about 30 min)
+python scripts/compare.py    # all runs -> results/runs.csv (about 40 min)
 python scripts/report.py     # averages and paired differences
 ```
 
@@ -77,6 +77,50 @@ run 1, which was best on validation; `results/rl_repeats.csv` holds all three.
 
 ## What the results show so far
 
+### Every strategy at every level
+
+Averages over seeds 1 to 10, in seconds, by traffic level. **\*** marks an RL result outside the
+levels its agents trained on. "Locked" counts the runs, out of 10, that did not finish; an
+average that includes one is only a lower bound.
+
+Average delay, all vehicles:
+
+| Strategy | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 1.0 | 1.2 | 1.4 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fixed-time, untuned | 58 | 64 | 72 | 111 | 294 | 837 | 1471 | 2106 |
+| Fixed-time, tuned | 41 | 47 | 61 | 95 | 233 | 782 | 1361 | 2058 (1 locked) |
+| Sensor-based | 41 | 45 | 54 | 90 | 211 | 620 | 1232 | 1886 |
+| Sensor-based, bus priority | 41 | 45 | 54 | 90 | 211 | 620 | 1232 | 1886 |
+| RL, one junction | 44 | 48 | 58 | 91 | 211 | 675 | 1374* | 2132* (1 locked) |
+| RL, one junction, bus priority | 47 | 52 | 67 | 110 | 268 | 793 | 1664* | 3107* (2 locked) |
+| RL, all junctions | 50 | 55 | 64 | 134 | 274 | 819 | 1726* (1 locked) | 3723* (5 locked) |
+
+Bus delay:
+
+| Strategy | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 1.0 | 1.2 | 1.4 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fixed-time, untuned | 63 | 66 | 71 | 86 | 100 | 189 | 418 | 703 |
+| Fixed-time, tuned | 38 | 38 | 37 | 47 | 74 | 104 | 170 | 254 (1 locked) |
+| Sensor-based | 36 | 38 | 42 | 48 | 70 | 160 | 128 | 215 |
+| Sensor-based, bus priority | 34 | 36 | 42 | 48 | 70 | 160 | 128 | 215 |
+| RL, one junction | 36 | 39 | 43 | 53 | 67 | 134 | 154* | 222* (1 locked) |
+| RL, one junction, bus priority | 39 | 39 | 45 | 52 | 61 | 117 | 113* | 653* (2 locked) |
+| RL, all junctions | 42 | 46 | 52 | 68 | 75 | 83 | 96* (1 locked) | 372* (5 locked) |
+
+Delay on Bajram Curri (the ring road entry from the west):
+
+| Strategy | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 1.0 | 1.2 | 1.4 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fixed-time, untuned | 49 | 56 | 66 | 164 | 481 | 1148 | 1882 | 2594 |
+| Fixed-time, tuned | 46 | 51 | 80 | 164 | 399 | 1174 | 2010 | 2784 (1 locked) |
+| Sensor-based | 44 | 46 | 61 | 153 | 503 | 1177 | 2191 | 2924 |
+| Sensor-based, bus priority | 44 | 46 | 61 | 153 | 503 | 1177 | 2191 | 2924 |
+| RL, one junction | 44 | 46 | 62 | 146 | 499 | 1181 | 2258* | 3204* (1 locked) |
+| RL, one junction, bus priority | 50 | 53 | 75 | 173 | 518 | 1235 | 2452* | 3987* (2 locked) |
+| RL, all junctions | 52 | 57 | 74 | 281 | 682 | 1508 | 2666* (1 locked) | 5119* (5 locked) |
+
+### RL at one junction
+
 Average over seeds 1 to 10, `rl_one_junction` against `actuated`, no bus priority:
 
 | Scale | Tuned fixed-time, s | Actuated, s | RL, s | RL minus actuated, s (95% interval) |
@@ -87,17 +131,20 @@ Average over seeds 1 to 10, `rl_one_junction` against `actuated`, no bus priorit
 | 0.7 | 95.2 | 89.5 | 90.6 | 1.1 (-2.5 to 4.7) |
 | 0.8 | 232.9 | 211.0 | 210.7 | -0.4 (-5.9 to 5.2) |
 | 1.0 | 781.9 | 619.6 | 674.7 | 55.1 (37.5 to 72.7) |
+| 1.2\* | 1361.0 | 1231.5 | 1374.5 | 143.0 (77.6 to 208.5) |
+| 1.4\* | 2057.8 | 1886.4 | 2131.8 | 245.4 (-119.4 to 610.2) |
 
 - **RL does not beat well-tuned actuated control here.** It is 5 to 8% worse in light traffic,
-  shows no clear difference at 0.7 and 0.8, and is 9% worse at 1.0.
-- RL does beat `fixed_tuned` at 0.6, 0.8 and 1.0 (by 5, 10 and 14%).
+  shows no clear difference at 0.7, 0.8 and 1.4, and is 9% worse at 1.0 and 12% worse at 1.2.
+- RL does beat `fixed_tuned` at 0.6, 0.8 and 1.0 (by 5, 10 and 14%), but not clearly at 1.2
+  or 1.4.
 - Actuated control beats `fixed_tuned` at 0.5 and above, by 4 to 21%. At 1.0 it does so by
   favouring the ring road: buses wait longer (160 s against 104 s), and so does
   G. W. Bush Street (231 s against 97 s).
 - The actuated bus rules helped only slightly, at scales 0.4 and 0.5 (1 to 2 s per bus). From 0.6 up,
   tuning chose no priority at any junction, so the rows with and without it are identical.
-- The RL agent with bus priority is worse on its goal than actuated control at every scale.
-  It cuts bus delay only at 0.8 and 1.0, while average delay rises by 27 and 28%.
+- The RL agent with bus priority is worse on its goal than actuated control at every scale
+  (at 1.4 the gap is too uncertain to call). It clearly cuts bus delay only at 0.8 and 1.0, while average delay rises by 27 and 28%.
 
 ### RL at all three junctions
 
@@ -109,11 +156,15 @@ Average over seeds 1 to 10, `rl_one_junction` against `actuated`, no bus priorit
 | 0.7 | 89.5 | 134.3 | 44.8 (33.4 to 56.2) | 134.3, 142.4, 157.7 |
 | 0.8 | 211.0 | 273.6 | 62.6 (51.6 to 73.5) | 273.6, 272.8, 278.8 |
 | 1.0 | 619.6 | 819.3 | 199.6 (179.8 to 219.5) | 819.3, 761.5, 814.6 |
+| 1.2\* | 1231.5 | 1726.3 | 494.8 (-35.0 to 1024.7) | 1726.3, 1604.7, 2425.0 |
+| 1.4\* | 1886.4 | 3722.9 | 1836.5 (656.5 to 3016.4) | 3722.9, 5370.4, 4526.3 |
 
-- **RL at all three junctions is worse than actuated control at every level**, by 20 to 50% on
-  average delay. It is also worse than `fixed_tuned` at every level, and worse than RL at one
-  junction. All three training runs agree, so this is not one unlucky run.
-- Bus delay is higher at 0.4 to 0.7 and lower only at 1.0 (83 s against 160 s).
+- **RL at all three junctions has higher average delay than actuated control at every level**:
+  by 20 to 50% up to 1.0, 40% at 1.2 and 97% at 1.4. All three training runs agree. At 1.2 the
+  95% interval includes zero, because one seed locked up. The same holds against
+  `fixed_tuned` and against RL at one junction.
+- Bus delay is higher at 0.4 to 0.8 and at 1.4. It is lower at 1.0 (83 s against 160 s) and,
+  not clearly, at 1.2.
 - Most of the loss is on Bajram Curri. At 0.7 its average delay is 281 s, against 153 s with
   actuated control. A check halfway through training showed the queue growing when the RL
   agent ran at the Boulevard or the church bridge alone, but not at Elbasan Street alone.
@@ -122,9 +173,36 @@ Average over seeds 1 to 10, `rl_one_junction` against `actuated`, no bus priorit
 
 ### Runs where traffic locked up
 
-In 2 of the 600 runs queues blocked the junctions and traffic never cleared: `fixed_tuned`
-(guess factor 1.25, scale 1.0) and `rl_corridor` (guess factor 1.25, scale 0.7). Their delay is
-only a lower bound, so do not quote averages for those two cases. `locked_runs` marks them.
+12 of the 740 runs in `runs.csv` did not finish: vehicles were still waiting when the
+simulation ended, 3 h 30 min after it started. Whether queues were deadlocked or only too slow
+has not been checked. Sensor-based control finished every run.
+
+| Level | Guess factor | Strategy | Locked runs (seeds) |
+| --- | --- | --- | --- |
+| 0.7 | 1.25 | RL, all junctions | 1 (1) |
+| 1.0 | 1.25 | Fixed-time, tuned | 1 (2) |
+| 1.2\* | 1 | RL, all junctions | 1 (6) |
+| 1.4 | 1 | Fixed-time, tuned | 1 (7) |
+| 1.4\* | 1 | RL, one junction | 1 (6) |
+| 1.4\* | 1 | RL, one junction, bus priority | 2 (3, 7) |
+| 1.4\* | 1 | RL, all junctions | 5 (1, 2, 5, 6, 8) |
+
+The three training runs of the corridor agents (`rl_repeats.csv`, 80 runs each) locked in 6,
+10 and 10 runs, all at 1.2 or 1.4.
+
+### A shared goal for the three junctions: failed its pilot
+
+A second design gave all three agents one reward and let them follow or override the sensor
+rule. Its 30-round pilot scored 1.68 times sensor-based control on validation (1.10 or lower
+was needed to go on), so it was not trained further and has no comparison results. The design
+also had a mistake: untrained agents did not start by following the sensors. See
+[`results/pilot_shared/`](results/pilot_shared/README.md). This was the last AI redesign for
+this study.
+
+## Future work
+
+- An AI that starts by following the sensors, so that training begins at sensor-based
+  performance. Whether it would beat the sensors is unknown.
 
 An earlier comparison gave RL a 12% gain at scale 1.0. That was against actuated control tuned
 less finely, and for a goal that ignored side streets. It is kept, with the reasons for the
@@ -168,7 +246,11 @@ the steps from `tune.py` onwards again.
 - Car departures, routes and speed preferences are fixed per seed, so every strategy
   faces the same traffic.
 - `scale` is the share of the volumes in the demand file: 1.0 is the published peak where
-  one exists. It is not a measured level of today's traffic.
+  one exists. 1.2 and 1.4 are above it. It is not a measured level of today's traffic.
+- Fixed-time and actuated plans are tuned for each level. **The RL agents in the results
+  trained on levels drawn from 0.4 to 1.0 only**, so their results at 1.2 and 1.4 are outside
+  their training. `runs.csv`, `summary.csv` and `differences.csv` mark them in
+  `outside_training`.
 
 ## Results files
 
