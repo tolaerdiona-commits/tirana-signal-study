@@ -12,7 +12,7 @@ python -m pytest tests
 ```
 
 SUMO comes with `pip`, so there is no separate install. This was checked on Linux with Python
-3.13: all 27 tests passed, in about 5 minutes on four cores. Other systems have not been tried.
+3.13: all 35 tests passed, in about 5 minutes on four cores. Other systems have not been tried.
 
 ## See results without waiting
 
@@ -47,7 +47,7 @@ because each one uses the files of the one before.
 | 4. Train RL, all junctions | `python scripts/train_corridor.py --run 1`, then `--run 2` and `--run 3` | `results/rl/` | Not recorded |
 | 5. Run the comparison | `python scripts/compare.py` | `results/runs.csv`, `results/rl_repeats.csv` | 40 minutes or more |
 | 6. Summarise | `python scripts/report.py` | `results/summary.csv`, `results/differences.csv` | Seconds |
-| 7. Update the demo data | `python scripts/build_platform.py` | `platform/data/` | Not recorded |
+| 7. Update the demo data | `python scripts/build_platform.py` | `platform/data/`, `films/data/` | Not recorded |
 
 Times for steps 1, 2, 3 and 5 were noted when the study was made, and depend on the computer. A
 sample of runs in December 2026 suggests that step 5 can take about 2 hours on four cores.
