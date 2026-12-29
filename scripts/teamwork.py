@@ -80,17 +80,24 @@ SIZE = {"ai": len(DECISIONS) + 7 + 6 + CORRIDOR,
 
 
 class Brain:
-    """Average of several networks. Positive output: ending the green now is better."""
+    """Several networks that vote. Positive output: ending the green now is better.
 
-    def __init__(self, kind="ai", networks=(), margins=0.0):
+    The answer is their average, moved towards zero by how much they disagree. `margins` has one
+    number per traffic level: how sure the AI must be there before it overrules the sensors. The
+    sensors are tuned for every level too. An infinite margin leaves that level to the sensors.
+    """
+
+    def __init__(self, kind="ai", networks=(), margins=None):
         self.kind, self.networks = kind, list(networks)
-        self.margin = margins
+        self.margins = margins or [float("inf")] * len(DEMAND_LEVELS)
 
     def __call__(self, seen):
-        return float(np.mean([n(seen[None])[0, 0] for n in self.networks])) if self.networks else 0.0
+        votes = np.array([n(seen[None])[0, 0] for n in self.networks])
+        mean = votes.mean()
+        return float(np.sign(mean) * max(0.0, abs(mean) - votes.std()))
 
     def save(self, path):
-        np.savez_compressed(path, about=json.dumps({"kind": self.kind, "margin": self.margin}),
+        np.savez_compressed(path, about=json.dumps({"kind": self.kind, "margins": self.margins}),
                             **{f"n{i}_{n}{k}": v.astype(np.float32)
                                for i, net in enumerate(self.networks)
                                for k, layer in enumerate(net.layers) for n, v in zip("wb", layer)})
@@ -105,7 +112,7 @@ class Brain:
                 net.layers = [[f[f"n{i}_w{k}"].astype(float), f[f"n{i}_b{k}"].astype(float)]
                               for k in range(depth)]
                 networks.append(net)
-        return cls(about["kind"], networks, about["margin"])
+        return cls(about["kind"], networks, about["margins"])
 
 
 def squash(vehicles):
@@ -210,11 +217,12 @@ class Overruled(Junction):
             return False
         else:
             done = rule
-            if self.brain.networks:
+            margin = self.brain.margins[self.level]
+            if margin < float("inf"):
                 gain = self.brain(self.inputs(quiet, rule, self.brain.kind))
-                if rule and gain < -self.brain.margin:
+                if rule and gain < -margin:
                     done = False
-                elif not rule and gain > self.brain.margin:
+                elif not rule and gain > margin:
                     done = True
             if self.probe:
                 done = self.probe(self, quiet, rule, done)

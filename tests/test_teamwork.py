@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import dqn
 import teamwork
+from common import DEMAND_LEVELS
 from compare import plan_for
 from rl import MAX_GREEN
 from signals import STAGES, min_green
@@ -17,10 +18,9 @@ from simulate import simulate
 KINDS = list(teamwork.SIZE)
 
 
-def noisy_brain(kind, margin=0.0, size=1.0):
+def noisy_brain(kind, margin=0.0):
     network = dqn.Network([teamwork.SIZE[kind], 16, 1], np.random.default_rng(1))
-    network.layers[-1][0] *= size
-    return teamwork.Brain(kind, [network], margin)
+    return teamwork.Brain(kind, [network], [margin] * len(DEMAND_LEVELS))
 
 
 @pytest.mark.parametrize("brain", [teamwork.Brain(), noisy_brain("ai", 1e9)],
@@ -58,5 +58,5 @@ def test_saved_brain_gives_the_same_answers(tmp_path):
     brain.save(tmp_path / "brain.npz")
     again = teamwork.Brain.load(tmp_path / "brain.npz")
     seen = np.random.default_rng(0).random(teamwork.SIZE["ai"])
-    assert again.kind == "ai" and again.margin == 0.2
+    assert again.kind == "ai" and again.margins == brain.margins
     assert again(seen) == pytest.approx(brain(seen), rel=1e-5)

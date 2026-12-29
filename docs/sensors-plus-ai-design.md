@@ -100,3 +100,8 @@ view.**
    First try, round 1: 0.975 at 0.4 and 0.977 at 0.5, but 1.4 to 3.0 from 0.7 up. The AI favoured side
    streets, and a ring road queue that lasts for the rest of the peak was counted for 5 minutes only.
 7. 2026-12-29: as 6, but vehicles lost from a lasting queue count for as long as that queue lasts.
+   Round 1 with margin 0.2: 0.97 to 1.01 up to 0.8, 1.05 at 1.0 and 1.41 at 1.4. Smaller margins were
+   worse. Stopped after round 1.
+8. 2026-12-29: as 7, with two safeguards. The networks' answer is moved towards zero by how much they
+   disagree. Each traffic level gets its own margin, as the sensors have their own plan for each, and
+   a level where validation is not better than the sensors by more than one standard error is left to the sensors.
