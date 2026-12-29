@@ -27,18 +27,22 @@ from simulate import score, simulate
 
 FOLDER = ROOT / "results" / "sensors_ai"
 PAIRS = 16
-SPREAD = 0.15        # size of the random changes
-STEP = 0.04          # Adam step
+SPREAD = 0.08        # size of the random changes
+STEP = 0.02          # Adam step
 WORST = 3.0          # a jammed run counts as at most three times the sensors' score
+PATIENCE = 400       # a training run counts as jammed after this many seconds without an arrival
 VALIDATION_SEEDS = [101, 102, 103, 104]
 CHECK_EVERY = 10
 
 
 def play(job):
-    kind, weights, scale, seed = job
+    kind, weights, scale, seed, *patience = job
     if weights is None:
         return score(simulate(scale, seed, plan_for("actuated", scale)), 0), 0.0
-    result, changed = teamwork.run(scale, seed, weights, kind)
+    try:
+        result, changed = teamwork.run(scale, seed, weights, kind, patience=PATIENCE if patience else None)
+    except teamwork.Locked:
+        return float("inf"), 0.0
     return score(result, 0), changed
 
 
@@ -96,7 +100,7 @@ def main():
             tries = rng.normal(size=(PAIRS, size))
             levels = rng.permutation([DEMAND_LEVELS[i % len(DEMAND_LEVELS)] for i in range(PAIRS)])
             jobs = [(a.kind, weights + sign * SPREAD * tries[i], float(levels[i]),
-                     1_000_000 * a.run + 1000 * k + i) for sign in (1, -1) for i in range(PAIRS)]
+                     1_000_000 * a.run + 1000 * k + i, "stop if locked") for sign in (1, -1) for i in range(PAIRS)]
             values = play_all(pool, jobs)[:, 0]
             ratio = np.minimum(values / [level_mean[j[2]] for j in jobs], WORST).reshape(2, -1)
             gain = ratio[0] - ratio[1]

@@ -23,7 +23,7 @@ import traci.constants as tc
 
 import simulate
 from actuated import Junction, detector_lanes
-from common import DEMAND_LEVELS, ENTRIES, NET
+from common import DEMAND_LEVELS, ENTRIES, NET, find_edge
 from compare import plan_for
 from rl import MAX_GREEN
 from signals import STAGES, min_green, stage_greens
@@ -82,7 +82,8 @@ class View:
         net = sumolib.net.readNet(str(NET))
         self.room = {name: sum(net.getEdge(e).getLength() * net.getEdge(e).getLaneNumber()
                                for e in edges) / CAR for name, (edges, _) in STRETCH.items()}
-        self.time, self.road = None, {}
+        self.entries = {name: find_edge(net, way) for name, way in ENTRIES.items()}
+        self.time = None
 
     def start(self):
         for edges, _ in STRETCH.values():
@@ -94,16 +95,13 @@ class View:
         if now == self.time:
             return
         self.time = now
-        waiting = dict.fromkeys(ENTRIES.values(), 0)
-        for vehicle in traci.simulation.getPendingVehicles():
-            if vehicle not in self.road:
-                self.road[vehicle] = traci.vehicle.getRoute(vehicle)[0].split("#")[0]
-            waiting[self.road[vehicle]] += 1
+        waiting = {name: len(traci.edge.getPendingVehicles(edge))
+                   for name, edge in self.entries.items()}
         seen = traci.edge.getAllSubscriptionResults()
         count = {name: sum(seen[e][tc.LAST_STEP_VEHICLE_NUMBER] for e in edges)
                  for name, (edges, _) in STRETCH.items()}
         self.full = {name: min(1.0, n / self.room[name]) for name, n in count.items()}
-        self.outside = {name: squash(waiting[ENTRIES[entry]]) if entry else 0.0
+        self.outside = {name: squash(waiting[entry]) if entry else 0.0
                         for name, (_, entry) in STRETCH.items()}
         self.all_outside = squash(sum(waiting.values())) / 1.5
         self.all_inside = sum(count.values()) / sum(self.room.values())
@@ -120,12 +118,17 @@ class View:
                          *(float(o.stage == RING_STAGE[o.name] and o.part == 0) for o in others)])
 
 
+class Locked(Exception):
+    """No vehicle has reached its destination for a long time."""
+
+
 class Adjusted(Junction):
     """A sensor-run junction whose gap and maximum green the policy may shift."""
 
     log = None
 
-    def __init__(self, tls, plan, net, weights, view=None, level=None):
+    def __init__(self, tls, plan, net, weights, view=None, level=None,
+                 patience=None):
         name = tls.getID()
         loops = [[loop for a in stage["watch"] for loop, _, _ in detector_lanes(net, a)]
                  for stage in STAGES[name]]
@@ -134,11 +137,19 @@ class Adjusted(Junction):
         self.view, self.level = view, level
         self.weights = {k: weights[i] for i, (j, k) in enumerate(SERVES) if j == name}
         self.others = []
+        self.patience, self.idle = patience, 0
         self.greens, self.changed = 0, 0  # finished greens, and those the sensors would not match
 
     def start(self):
         if self.view and self.name == next(iter(STAGES)):
             self.view.start()
+
+    def step(self, quiet, asking=()):
+        if self.patience:
+            self.idle = 0 if traci.simulation.getArrivedNumber() else self.idle + 1
+            if self.idle > self.patience:
+                raise Locked
+        return super().step(quiet, asking)
 
     def finished(self, quiet, asking):
         stage = STAGES[self.name][self.stage]
@@ -166,9 +177,10 @@ class Adjusted(Junction):
         return done
 
 
-def run(scale, seed, weights, kind="ai", guess_factor=1.0, **options):
+def run(scale, seed, weights, kind="ai", guess_factor=1.0, patience=None, **options):
     """One run: (measurements, share of greens that ended at another second than the sensors
-    would have ended them)."""
+    would have ended them). With `patience`, raises Locked after that many seconds in which no
+    vehicle arrives; training uses it to skip the rest of a jammed run."""
     plan = {**plan_for("actuated", scale), "type": "rl", "agents": dict.fromkeys(STAGES)}
     net = sumolib.net.readNet(str(NET), withPrograms=True)
     signals = {t.getID(): t for t in net.getTrafficLights()}
@@ -177,7 +189,8 @@ def run(scale, seed, weights, kind="ai", guess_factor=1.0, **options):
     made = []
 
     def make(name, *_, **__):
-        made.append(Adjusted(signals[name], plan, net, weights, view, DEMAND_LEVELS.index(scale)))
+        made.append(Adjusted(signals[name], plan, net, weights, view, DEMAND_LEVELS.index(scale),
+                             patience))
         return made[-1]
 
     with patch.object(simulate.rl, "Agent", make), \

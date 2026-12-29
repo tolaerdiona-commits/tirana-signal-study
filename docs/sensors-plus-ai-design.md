@@ -50,3 +50,10 @@ view.**
 - "Better" at a level means that the 95% interval of the seed-paired difference in average delay is
   below zero for the headline run. Whether the other two runs agree is reported next to it.
 - Average delay, bus delay, delay by entry road and locked runs are reported.
+
+## Attempts
+
+1. 2026-12-29, pilot stopped after 2 of 30 rounds, before any validation. Random changes of size
+   0.15 often jammed the model (mean training ratio 1.25) and jammed runs took minutes. Changed:
+   random changes 0.08, step 0.02 (was 0.04), and a training run now ends as jammed after 400 s
+   without an arrival. Validation and comparison runs are never cut short.
