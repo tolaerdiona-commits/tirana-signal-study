@@ -73,3 +73,14 @@ view.**
    - `static` uses the same trainer and budget but sees only stage and traffic level.
    - 32 runs a round, four per level.
    Everything under "Training and choosing" and "Comparison" stays, apart from the pairs.
+4. 2026-12-29, PPO as in 3, stopped after 11 of 40 rounds: validation 1.145 at round 10. It had
+   learned to shorten nearly all greens, which pays at once and costs later. On eight fresh seeds at
+   0.7 that alone made the score 13% worse. The gap changes were harmless. Log:
+   `results/sensors_ai/failed_pilots/`. Changed:
+   - The cost is now the weighted number of vehicles present or queued each second, and the
+     trainer looks further ahead (discount 0.998 per second, smoothing 0.98).
+   - Smaller random shifts (0.2 falling to 0.08, was 0.3 to 0.12), because large ones teach the AI to
+     counter its own noise.
+   - Training runs at 1.0 and above last until 9,000 s, so the AI also learns how queues clear.
+   - **Validation seeds are now 201-206, not 101-104.** The sensors were tuned on 101-104, and score
+     2 to 5% better there than on fresh seeds at 0.6 to 0.8. That made the check too strict.

@@ -2,12 +2,11 @@
 
 Method: proximal policy optimisation (PPO) with one network for all three junctions. In training
 the AI's shifts get random noise, and shifts that did better than expected become more likely.
-"Better" means more weighted vehicles reaching their destination, anywhere in the corridor, soon
-after. That is the shared goal: a vehicle arriving sooner is the same as less delay, and the
-weights are those of `simulate.score`.
+"Better" means fewer weighted vehicles in the whole corridor, or queued outside it, over the next
+minutes. That is the shared goal: the weights are those of `simulate.score`.
 
 Each round plays 32 runs, four per traffic level, on new seeds from 1,000,000 x run number.
-Every 10 rounds the AI, without noise, plays validation seeds 101-104 at every level, and the
+Every 10 rounds the AI, without noise, plays validation seeds 201-206 at every level, and the
 best checkpoint is kept. Comparison seeds (1-30) are never used here.
 
 Usage: python scripts/train_teamwork.py --run 1 [--kind static] [--rounds 150] [--workers 4]
@@ -38,15 +37,17 @@ from simulate import score, simulate
 
 FOLDER = ROOT / "results" / "sensors_ai"
 RUNS_PER_LEVEL = 4
-EPISODE_END = 5400
-NOISE = (0.3, 0.12)      # size of the random shifts at the start and end of training
-RATE = (3e-4, 5e-5)
-DISCOUNT = 0.997         # per second: looks about 5 minutes ahead
-SMOOTHING = 0.95         # per 5 seconds (generalised advantage estimation)
+EPISODE_END = 5400       # up to level 0.8; above it the queues also have to clear
+LONG_EPISODE_END = 9000
+NOISE = (0.2, 0.08)      # size of the random shifts at the start and end of training
+RATE = (6e-4, 1e-4)
+DISCOUNT = 0.998         # per second: looks about 8 minutes ahead
+SMOOTHING = 0.98         # per 5 seconds (generalised advantage estimation)
 CLIP, PASSES, BATCH = 0.2, 4, 2048
-REWARD_SCALE = 0.01
-VALIDATION_SEEDS = [101, 102, 103, 104]
+COST_SCALE = 0.02
+VALIDATION_SEEDS = [201, 202, 203, 204, 205, 206]  # not the seeds the sensors were tuned on
 CHECK_EVERY = 10
+CARS_PER_SECOND = 6735 / 3600  # at level 1.0
 
 
 class Adam:
@@ -70,7 +71,7 @@ class Adam:
 
 def episode(job):
     """One training run: decisions (time, inputs, shift) and the corridor every 5 seconds."""
-    network, scale, seed, noise = job
+    network, scale, seed, noise, usual = job
     plan = plan_for("actuated", scale)
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
@@ -83,7 +84,7 @@ def episode(job):
                    "--seed", str(seed), "--step-length", "1", "--time-to-teleport", "-1",
                    "--no-step-log", "--no-warnings", "--duration-log.disable"]
         view, junctions = teamwork.team(plan, network, scale, noise, seed)
-        recorder = teamwork.Recorder(scale, view)
+        recorder = teamwork.Recorder(scale, view, usual)
         last, step = junctions[0], junctions[0].step
 
         def step_and_record(quiet, asking=()):
@@ -91,13 +92,14 @@ def episode(job):
             return step(quiet, asking)
 
         last.step = step_and_record
-        actuated.run(command, plan, junctions, EPISODE_END)
+        actuated.run(command, plan, junctions,
+                     EPISODE_END if scale < 1 else LONG_EPISODE_END)
     decisions = [x for j in junctions for x in j.record]
     times, seen, shifts = (np.array(x) for x in zip(*decisions))
     level = np.eye(len(DEMAND_LEVELS))[DEMAND_LEVELS.index(scale)]
     states = np.array([[*s, *level, i * recorder.EVERY / EPISODE_END]
                        for i, s in enumerate(recorder.states)])
-    return times, seen, shifts, states, np.array(recorder.rewards) * REWARD_SCALE
+    return times, seen, shifts, states, -np.array(recorder.costs) * COST_SCALE
 
 
 def advantages(critic, states, rewards):
@@ -184,12 +186,15 @@ def main():
                                             indent=1) + "\n")
         base = np.array(list(json.loads(base_file.read_text()).values()))
 
+        level_score = base.reshape(len(DEMAND_LEVELS), -1).mean(1)
+        usual = {x: (v + 60) * x * CARS_PER_SECOND for x, v in zip(DEMAND_LEVELS, level_score)}
+
         if state_file.exists():
             actor, critic, adams, done, best, history = pickle.loads(state_file.read_bytes())
             print(f"continuing after round {done}, best {best:.4f}", flush=True)
         else:
             actor = teamwork.new_network(a.kind, a.run)
-            critic = dqn.Network([teamwork.CORRIDOR + len(DEMAND_LEVELS) + 1, 64, 64, 1],
+            critic = dqn.Network([teamwork.CORRIDOR + teamwork.Recorder.EXTRA + len(DEMAND_LEVELS) + 1, 64, 64, 1],
                                  np.random.default_rng([a.run, 1]))
             adams, done, best, history = (Adam(actor), Adam(critic)), 0, 1.0, []
 
@@ -197,14 +202,14 @@ def main():
             started, rng = time.time(), np.random.default_rng([a.run, k])
             part = k / max(a.rounds - 1, 1)
             noise, rate = (x[0] + (x[1] - x[0]) * part for x in (NOISE, RATE))
-            jobs = [(actor, x, 1_000_000 * a.run + 1000 * k + 10 * n + i, noise)
+            jobs = [(actor, x, 1_000_000 * a.run + 1000 * k + 10 * n + i, noise, usual[x])
                     for n, x in enumerate(DEMAND_LEVELS) for i in range(RUNS_PER_LEVEL)]
             played = play_all(pool, episode, jobs)
             lots = [played[i:i + RUNS_PER_LEVEL] for i in range(0, len(played), RUNS_PER_LEVEL)]
             moved, explained, size = learn(actor, critic, adams, lots, noise, rate, rng)
             row = {"round": k + 1, "noise": round(noise, 3), "policy_change": round(moved, 4),
                    "critic_explains": round(explained, 3), "mean_shift": round(size, 4),
-                   "arrivals": round(float(np.mean([x[4].sum() for x in played])), 3),
+                   "cost": round(float(-np.mean([x[4].sum() for x in played])), 3),
                    "validation_ratio": "", "greens_changed": "",
                    **{f"ratio_{x}": "" for x in DEMAND_LEVELS}}
             if (k + 1) % CHECK_EVERY == 0:

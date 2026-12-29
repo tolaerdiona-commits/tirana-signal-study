@@ -199,16 +199,25 @@ class Adjusted(Junction):
 
 
 class Recorder:
-    """For training: every 5 seconds the corridor's state, and what arrived since."""
+    """For training: every 5 seconds the corridor's state, and the cost since then.
+
+    The cost is the weighted number of vehicles that are in the model or waiting to enter it,
+    second by second. Added up over a run, that is total travel time plus time held outside, so
+    lowering it is the same as lowering the shared score.
+    """
 
     EVERY = 5
+    EXTRA = len(ENTRIES) + 1
 
-    def __init__(self, scale, view):
+    def __init__(self, scale, view, usual):
+        """`usual` is a typical weighted number of vehicles at this level, to scale the cost."""
         net = sumolib.net.readNet(str(NET))
         by_way, _ = entry_weights(net, scale, False)
         self.car = [by_way[edges[0].split("#")[0]] for edges, _ in make_demand.car_flows(net)]
         self.bus = [by_way[b["from_way"]] for b in make_demand.read("buses.csv")]
-        self.view, self.scale, self.states, self.rewards = view, scale, [], []
+        self.outside = {edge: by_way[ENTRIES[name]] for name, edge in view.entries.items()}
+        self.view, self.usual, self.inside = view, usual, 0.0
+        self.states, self.costs = [], []
 
     def weight(self, vehicle):
         kind, number = vehicle[:3], int(vehicle[3:].split(".")[0])
@@ -216,13 +225,15 @@ class Recorder:
 
     def step(self):
         """Called once per simulated second."""
-        now = int(traci.simulation.getTime())
-        if now % self.EVERY == 0:
-            self.states.append(self.view.corridor())
-            self.rewards.append(0.0)
-        if self.rewards:
-            self.rewards[-1] += sum(self.weight(v) for v in traci.simulation.getArrivedIDList()
-                                    ) / self.scale
+        self.inside += sum(map(self.weight, traci.simulation.getDepartedIDList()))
+        self.inside -= sum(map(self.weight, traci.simulation.getArrivedIDList()))
+        queues = {edge: len(traci.edge.getPendingVehicles(edge)) for edge in self.outside}
+        now = (self.inside + sum(self.outside[e] * n for e, n in queues.items())) / self.usual
+        if int(traci.simulation.getTime()) % self.EVERY == 0:
+            self.states.append([*self.view.corridor(), *(n / 200 for n in queues.values()), now])
+            self.costs.append(0.0)
+        if self.costs:
+            self.costs[-1] += now
 
 
 def team(plan, network, scale, explore=0.0, seed=0):
