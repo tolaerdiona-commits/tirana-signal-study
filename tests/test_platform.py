@@ -67,25 +67,71 @@ def test_files_named_on_the_page_exist():
     assert [n for n in sorted(named) if not (PLATFORM / n).is_file()] == []
 
 
-def test_headline_still_true():
-    """The page says the AI never clearly beat the sensors on average delay."""
-    ai = [d for d in build_platform.study()["diff"]
-          if d["s"].startswith("rl") and d["m"] == "all_delay_s"]
-    assert ai and all(d["hi"] >= 0 for d in ai)
+def against(versus, strategy, metric="all_delay_s"):
+    """Differences by traffic level, from the data the page reads."""
+    return {d["x"]: d for d in build_platform.study()["diff"]
+            if (d["v"], d["s"], d["m"]) == (versus, strategy, metric)}
+
+
+def test_timer_differences_match_the_report():
+    """The page works these out itself. Where report.py has them too, they must agree."""
+    seen = 0
+    for r in rows("differences.csv", compared_with="fixed"):
+        if r["metric"] in build_platform.COMPARED:
+            d = against("fixed", build_platform.label(r), r["metric"])[float(r["scale"])]
+            assert [d["d"], d["lo"], d["hi"], d["pct"], d["locked"], d["out"]] == [
+                float(r["difference_s"]), float(r["low_s"]), float(r["high_s"]),
+                float(r["difference_pct"]), int(r["locked_runs"]), int(r["outside_training"])]
+            seen += 1
+    assert seen == 32
+
+
+def test_sensors_beat_the_ordinary_timer_everywhere():
+    text, sensors = words(), against("fixed", "actuated")
+    assert len(sensors) == 8 and all(d["hi"] < 0 for d in sensors.values())
+    others = [d for s in ("rl_one_junction", "rl_one_junction+bus", "rl_corridor")
+              for d in against("actuated", s).values()]
+    timer = rows("differences.csv", strategy="actuated", bus_priority="0", metric="all_delay_s",
+                 compared_with="fixed_tuned")
+    assert len(timer) == 8 and all(float(r["low_s"]) <= 0 for r in timer)
+    assert all(d["hi"] >= 0 for d in others)        # "nothing else we tested clearly beat them"
+    tuned, mixed = against("fixed", "fixed_tuned"), against("fixed", "rl_one_junction")
+    assert f"road sensors cut average delay by {-sensors[1]['pct']:.0f}% compared" in text
+    assert f"with sensors at the other two, cut it by {-mixed[1]['pct']:.0f}%" in text
+    assert f"cut delay by {-tuned[0.4]['pct']:.0f}% in the lightest traffic, as much as" in text
+    assert round(tuned[0.4]["pct"]) == round(sensors[0.4]["pct"])
+    assert (f"it managed {-tuned[1]['pct']:.0f}%, and the sensors "
+            f"{-sensors[1]['pct']:.0f}%") in text
+
+
+def test_what_the_page_says_about_the_ai():
+    text = words()
+    mixed = [d for x, d in against("fixed", "rl_one_junction").items() if x <= 1]
+    assert all(d["hi"] < 0 for d in mixed)
+    cuts = [round(-d["pct"]) for d in mixed]
+    assert f"was {min(cuts)} to {max(cuts)}% lower at every level up to full traffic" in text
+    for ai in ("rl_one_junction", "rl_one_junction+bus", "rl_corridor"):
+        assert all(d["hi"] >= 0 for d in against("actuated", ai).values())
+    worse = against("actuated", "rl_one_junction")[1]
+    assert worse["lo"] > 0 and f"Elbasan Street added {worse['pct']:.0f}%" in text
+    three = against("fixed", "rl_corridor")[1]
+    assert three["lo"] <= 0 <= three["hi"]          # "about as slow as with the ordinary timer"
 
 
 def test_bus_section_still_true():
     text = words()
-    before, after = average("bus_delay_s", "actuated"), average("bus_delay_s", "rl_corridor")
-    assert f"bus delay from {before} to {after} seconds" in text
-    assert (f"waited {average('all_delay_s', 'rl_corridor')} seconds, "
-            f"compared with {average('all_delay_s', 'actuated')} with sensors") in text
-    low = [d for d in build_platform.study()["diff"]
-           if d["s"] == "rl_corridor" and d["m"] == "bus_delay_s" and d["x"] <= 0.7]
+    timer, sensors, ai = (average("bus_delay_s", s) for s in ("fixed", "actuated", "rl_corridor"))
+    assert f"fell from {timer} seconds with the ordinary timer to {ai}. Sensors reached {sensors}." in text
+    halved = against("fixed", "rl_corridor", "bus_delay_s")[1]
+    assert halved["pct"] < -50 and halved["hi"] < 0
+    timer, sensors, ai = (average("all_delay_s", s) for s in ("fixed", "actuated", "rl_corridor"))
+    assert (f"waited {ai} seconds, compared with {timer} with the ordinary timer "
+            f"and {sensors} with sensors") in text
+    low = [d for x, d in against("actuated", "rl_corridor", "bus_delay_s").items() if x <= 0.7]
     assert len(low) == 4 and all(d["lo"] > 0 for d in low)
-    timer, = rows("differences.csv", strategy="rl_corridor", compared_with="fixed_tuned",
+    tuned, = rows("differences.csv", strategy="rl_corridor", compared_with="fixed_tuned",
                   metric="bus_delay_s", scale="1.0", bus_priority="0", compared_bus_priority="0")
-    assert float(timer["low_s"]) <= 0 <= float(timer["high_s"])
+    assert float(tuned["low_s"]) <= 0 <= float(tuned["high_s"])
 
 
 def test_pilot_numbers_still_true():

@@ -4,17 +4,17 @@ const platform = (() => {
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const still = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 760px)");   // same width as in style.css
   const NAMES = {
-    actuated: "Road sensors", "actuated+bus": "Sensors, bus priority", fixed_tuned: "Tuned timer", fixed: "Untuned timer",
-    rl_one_junction: "AI at one junction", "rl_one_junction+bus": "AI at one, bus priority", rl_corridor: "AI at all three",
+    actuated: "Road sensors", "actuated+bus": "Sensors, bus priority", fixed_tuned: "Tuned timer", fixed: "Ordinary timer",
+    rl_one_junction: "AI at one, sensors at two", "rl_one_junction+bus": "AI and sensors, bus priority", rl_corridor: "AI at all three",
   };
   const PLACES = { J1_boulevard: ["Boulevard", "j1"], J2_church: ["Church bridge", "j2"], J3_elbasan: ["Elbasan St", "j3"] };
   const LEVELS = [0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.4];
   const pct = (x) => `${Math.round(x * 100)}%`;
   const secs = (v) => Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en") : Math.abs(v) < 10 ? v.toFixed(1) : String(Math.round(v));
   const sum = (s, x) => store.study.summary.find((r) => r.s === s && r.x === x);
-  const dif = (s, x, m) => store.study.diff.find((r) => r.s === s && r.x === x && r.m === m);
+  const dif = (s, v, x, m) => store.study.diff.find((r) => r.s === s && r.v === v && r.x === x && r.m === m);   // s compared with v
   const verdictOf = (d) => d.lo > 0 ? "worse" : d.hi < 0 ? "better" : "unclear";
-  const pick = { b: "rl_corridor", level: 0.7, place: "J3_elbasan", show: "B", who: "rl_corridor", what: "all_delay_s", table: "all_delay_s" };
+  const pick = { a: "fixed", b: "rl_one_junction", level: 0.7, place: "J3_elbasan", show: "B", who: "actuated", versus: "fixed", what: "all_delay_s", table: "all_delay_s" };
   let moving = !still.matches;                       // one switch for every film and the live model
 
   function choices(box, name, options, current, onpick) {
@@ -116,7 +116,7 @@ const platform = (() => {
   const boards = {};
   function board(id) {
     const c = $(id).querySelector("canvas");
-    boards[id] = { c, q: c.getContext("2d"), signals: id === "A" ? () => "actuated" : () => pick.b };
+    boards[id] = { c, q: c.getContext("2d"), signals: id === "A" ? () => pick.a : () => pick.b };
     new ResizeObserver(() => { boards[id].w = c.clientWidth; wake(); }).observe(c);
   }
   function draw(id, t) {
@@ -191,8 +191,8 @@ const platform = (() => {
   }
 
   function numbers() {
-    const a = sum("actuated", pick.level), b = sum(pick.b, pick.level), d = dif(pick.b, pick.level, "all_delay_s"), gap = b.all_delay_s - a.all_delay_s;
-    const flips = [["A", "actuated", a], ["B", pick.b, b]].map(([id, s, r]) => {
+    const a = sum(pick.a, pick.level), b = sum(pick.b, pick.level), d = dif(pick.b, pick.a, pick.level, "all_delay_s"), gap = b.all_delay_s - a.all_delay_s;
+    const flips = [["A", pick.a, a], ["B", pick.b, b]].map(([id, s, r]) => {
       const more = r.locked ? "or more, average delay" : "average delay";
       $(id).querySelector("figcaption").replaceChildren(make("strong", {}, NAMES[s]), make("b", {}, `${secs(r.all_delay_s)} s`), make("span", {}, more, make("br"), `Buses ${secs(r.bus_delay_s)} s`));
       $(id).querySelector("canvas").setAttribute("aria-label", `${PLACES[pick.place][0]} junction with ${NAMES[s]}, ${pct(pick.level)} traffic`);
@@ -203,7 +203,7 @@ const platform = (() => {
       return e;
     });
     $("flip").replaceChildren(...flips);
-    const name = { fixed_tuned: "the tuned timer", fixed: "the untuned timer", "actuated+bus": "bus priority", rl_corridor: "the three AIs" }[pick.b] || "the AI", at = `At ${pct(pick.level)} traffic`;
+    const name = { actuated: "road sensors", "actuated+bus": "sensors and bus priority", fixed_tuned: "the tuned timer", rl_corridor: "AI at all three" }[pick.b] || "AI and sensors", at = `At ${pct(pick.level)} traffic`;
     let text;
     if (Math.abs(gap) < 0.05) text = `${at} there is no difference.`;
     else if (d && verdictOf(d) === "unclear") text = `${at} there is no clear difference in average delay.`;
@@ -215,8 +215,11 @@ const platform = (() => {
   }
   function tool() {
     const s = $("other");
-    s.append(...Object.entries(NAMES).filter(([k]) => k !== "actuated").map(([value, text]) => make("option", { value, textContent: text, selected: value === pick.b })));
-    s.onchange = () => { pick.b = s.value; pick.show = "B"; numbers(); };
+    /* The timer against everything, then the sensors against what they can be fairly compared with. */
+    const pairs = { fixed: ["actuated", "rl_one_junction", "rl_corridor", "fixed_tuned", "actuated+bus", "rl_one_junction+bus"], actuated: ["rl_one_junction", "rl_corridor"] };
+    s.append(...Object.entries(pairs).map(([a, list]) => make("optgroup", { label: `${NAMES[a]} against` },
+      ...list.map((b) => make("option", { value: `${a} ${b}`, textContent: `${a === "fixed" ? "Timer" : "Sensors"} / ${b === "rl_one_junction" ? "AI and sensors" : NAMES[b]}`, selected: a === pick.a && b === pick.b })))));
+    s.onchange = () => { [pick.a, pick.b] = s.value.split(" "); pick.show = "B"; numbers(); };
     choices($("places").lastElementChild, "place", Object.entries(PLACES).map(([k, [n]]) => [k, n]), pick.place, (v) => { pick.place = v; numbers(); });
     choices($("levels").lastElementChild, "level", LEVELS.map((x) => [x, pct(x)]), pick.level, (v) => { pick.level = v; numbers(); });
     $("play").onclick = () => { moving = !moving; sync(); };
@@ -231,7 +234,8 @@ const platform = (() => {
   const opens = (list) => { if (!still.matches) for (const e of list) { e.classList.add("closed"); opener.observe(e); } };
 
   /* ---------- results ---------- */
-  const LO = -60, HI = 160, place = (v) => (Math.min(HI, Math.max(LO, v)) - LO) / (HI - LO) * 100;
+  const SCALES = { fixed: [-80, 80, [[-50, "−50%"], [0, "Same as timer"], [50, "+50%"]]], actuated: [-60, 160, [[-50, "−50%"], [0, "Same as sensors"], [100, "+100%"], [150, "+150%"]]] };
+  const place = (v) => { const [lo, hi] = SCALES[pick.versus]; return (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * 100; };
   /* The interval and its average, drawn where they belong; CSS slides them out from the centre line. */
   function bar(low, high, mid, base) {
     const ok = Number.isFinite(base), lo = place(ok ? low / base * 100 : 0), hi = place(ok ? high / base * 100 : 0), at = place(mid), zero = place(0);
@@ -243,15 +247,15 @@ const platform = (() => {
   }
   function results() {
     const rows = LEVELS.map((x) => {
-      const d = dif(pick.who, x, pick.what), base = d.d / d.pct * 100, sign = d.d > 0 ? "+" : d.d < 0 ? "−" : "";
+      const d = dif(pick.who, pick.versus, x, pick.what), base = d.d / d.pct * 100, sign = d.d > 0 ? "+" : d.d < 0 ? "−" : "";
       const kind = verdictOf(d);
       const e = make("div", { className: `row ${kind}` }, make("b", {}, pct(x) + (d.out ? "*" : "")),
         bar(d.lo, d.hi, d.pct, base),
-        make("span", {}, make("b", {}, `${sign}${secs(Math.abs(d.d))} s`), kind === "unclear" ? "not clear" : kind === "worse" ? "longer" : "shorter", d.locked ? ` †` : ""));
+        make("span", {}, make("b", {}, `${sign}${secs(Math.abs(d.d))} s`), kind === "unclear" ? "not clear" : `${Math.round(Math.abs(d.pct))}% ${kind === "worse" ? "more" : "less"}`, d.locked ? ` †` : ""));
       return e;
     });
     const axis = make("div", { className: "row axis" }, make("span"), make("div", { className: "plot" }), make("span"));
-    for (const [v, t] of [[-50, "−50%"], [0, "Same as sensors"], [100, "+100%"], [150, "+150%"]]) {
+    for (const [v, t] of SCALES[pick.versus][2]) {
       const m = make("em", {}, t);
       m.style.cssText = `left:${place(v)}%;transform:translateX(-50%)`;
       axis.children[1].append(m);
@@ -263,7 +267,7 @@ const platform = (() => {
   }
   function buses() {
     const BUS = '<svg viewBox="0 0 104 40" aria-hidden="true"><path fill="#2459d6" d="M4 3h92q6 0 7 7l1 15v8H0V7q0-4 4-4z"/><path fill="#dfe8fb" d="M7 9h15v11H7zM26 9h15v11H26zM45 9h15v11H45zM64 9h15v11H64zM84 9h12l2 11H84z"/><circle cx="22" cy="33" r="7" fill="#15353f"/><circle cx="82" cy="33" r="7" fill="#15353f"/><circle cx="22" cy="33" r="2.6" fill="#fff"/><circle cx="82" cy="33" r="2.6" fill="#fff"/></svg>';
-    const list = [["actuated", "Road sensors"], ["rl_one_junction+bus", "AI at one junction, with bus priority"], ["fixed_tuned", "Tuned timer"], ["rl_corridor", "AI at all three junctions"]], top = Math.max(...list.map(([s]) => sum(s, 1).bus_delay_s));
+    const list = [["fixed", "Ordinary timer"], ["actuated", "Road sensors"], ["rl_one_junction+bus", "AI at one junction, sensors at two, with bus priority"], ["fixed_tuned", "Tuned timer"], ["rl_corridor", "AI at all three junctions"]], top = Math.max(...list.map(([s]) => sum(s, 1).bus_delay_s));
     $("race").replaceChildren(...list.map(([s, name]) => {
       const v = sum(s, 1).bus_delay_s, run = make("div", { className: "run" });
       run.innerHTML = `<div>${BUS}<b>${Math.round(v)} s</b></div>`;
@@ -286,8 +290,12 @@ const platform = (() => {
 
   function start() {
     tool(); buses(); table(); ride();
-    const versions = [["rl_one_junction", "At one junction"], ["rl_one_junction+bus", "At one, bus priority"], ["rl_corridor", "At all three"]], measures = [["all_delay_s", "All vehicles"], ["bus_delay_s", "Buses only"]];
-    choices($("who").lastElementChild, "who", versions, pick.who, (v) => { pick.who = v; results(); });
+    const versions = [["actuated", "Sensors"], ["rl_one_junction", "AI and sensors"], ["rl_corridor", "AI at all three"], ["fixed_tuned", "Tuned timer"]], bases = [["fixed", "Ordinary timer"], ["actuated", "Sensors"]], measures = [["all_delay_s", "All vehicles"], ["bus_delay_s", "Buses only"]];
+    /* Sensors and the tuned timer are only compared with the ordinary timer. */
+    const set = (id, value) => { pick[id] = value; $(`${id}-${value}`).checked = true; };
+    const onlyTimer = () => pick.who === "actuated" || pick.who === "fixed_tuned";
+    choices($("who").lastElementChild, "who", versions, pick.who, (v) => { pick.who = v; if (onlyTimer()) set("versus", "fixed"); results(); });
+    choices($("versus").lastElementChild, "versus", bases, pick.versus, (v) => { pick.versus = v; if (v === "actuated" && onlyTimer()) set("who", "rl_one_junction"); results(); });
     choices($("what").lastElementChild, "what", measures, pick.what, (v) => { pick.what = v; results(); });
     choices($("tablewhat").lastElementChild, "tablewhat", measures, pick.table, (v) => { pick.table = v; table(); });
     $("copy").onclick = copy;

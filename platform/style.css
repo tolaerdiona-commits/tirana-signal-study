@@ -120,6 +120,8 @@ summary::-webkit-details-marker{display:none}summary::after{content:"+";margin-l
 th,td{padding:11px 10px;text-align:right;border-bottom:1px solid #2f4d57;white-space:nowrap}th:first-child{text-align:left;position:sticky;left:0;background:var(--ink)}thead th{font-weight:700;color:var(--mist)}
 details .small{margin:18px 0 0;color:var(--mist)}
 
+#results .two p+p{margin-top:12px}
+
 /* buses */
 #buses{background:var(--stone)}
 #buses h2{max-width:14ch}

@@ -20,6 +20,7 @@ from pathlib import Path
 import sumolib
 
 import record
+import report
 from common import NET, ROOT
 
 OUT = ROOT / "platform" / "data"
@@ -132,17 +133,38 @@ def label(row):
 
 
 def study():
-    """Averages, and differences from sensor-based control with the same bus priority."""
+    """Averages, and paired differences from the ordinary timer and from the road sensors."""
     summary = [{"s": label(r), "x": float(r["scale"]), "n": int(r["runs"]),
                 "out": int(r["outside_training"]), "locked": int(r["locked_runs"]),
                 **{m: float(r[m]) for m in METRICS}} for r in read("summary.csv")]
-    diff = [{"s": label(r), "x": float(r["scale"]), "m": r["metric"],
+    diff = [{"s": label(r), "v": "actuated", "x": float(r["scale"]), "m": r["metric"],
              "d": float(r["difference_s"]), "lo": float(r["low_s"]), "hi": float(r["high_s"]),
              "pct": float(r["difference_pct"]), "out": int(r["outside_training"]),
              "locked": int(r["locked_runs"])} for r in read("differences.csv")
             if r["compared_with"] == "actuated" and r["strategy"] != "actuated"
             and r["metric"] in COMPARED and r["bus_priority"] == r["compared_bus_priority"]]
-    return {"summary": summary, "diff": diff}
+    return {"summary": summary, "diff": diff + against_timer()}
+
+
+def against_timer():
+    """Every other strategy against the untuned timer, by the method of report.py. The
+    untuned timer has no bus priority, so strategies with it are compared with it as it is."""
+    runs = {}
+    for r in read("runs.csv"):
+        runs.setdefault((float(r["scale"]), label(r)), {})[r["seed"]] = r
+    diff = []
+    for (scale, s), a in sorted(runs.items()):
+        if s == "fixed":
+            continue
+        b = runs[scale, "fixed"]
+        for m in COMPARED:
+            d, low, high = report.interval([float(a[k][m]) - float(b[k][m]) for k in a])
+            base = sum(float(r[m]) for r in b.values()) / len(b)
+            diff.append({"s": s, "v": "fixed", "x": scale, "m": m, "d": d, "lo": low, "hi": high,
+                         "pct": round(100 * d / base, 1),
+                         "out": int(any(r["outside_training"] == "1" for r in a.values())),
+                         "locked": report.locked(a, b)})
+    return diff
 
 
 def cases():
