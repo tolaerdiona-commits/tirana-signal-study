@@ -2,95 +2,122 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tirana signal study</title>
-<meta name="claude:search" content="Interactive research demo of a traffic signal simulation on Tirana's ring road. Pick a signal strategy, bus priority and traffic level, watch simulated cars and buses on a pale survey-style map, compare delay and queue charts, and export the charts or data. Also known as a traffic simulation dashboard or SUMO results viewer.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Can AI run Tirana’s traffic lights better than a road sensor? A simulation study of three ring road junctions.">
+<link rel="preload" href="fonts/overpass.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="band">
-  <h1>Tirana signal study</h1>
-  <p>Fixed-time, sensor-based and learning traffic lights, simulated on three ring road junctions.</p>
+<header id="hero">
+  <nav aria-label="Sections"><b>Tirana signal study</b><span><a href="#how">How it works</a><a href="#compare">Compare</a><a href="#results">Results</a><a href="#limits">Limits</a></span></nav>
+  <div class="words">
+    <h1>Can AI run Tirana’s traffic lights better than a road sensor?</h1>
+    <p>Three ring road junctions, rebuilt from map data and run through a traffic simulator. On average delay, the sensors did as well or better at every traffic level.</p>
+    <a class="go" href="#compare">Compare them yourself</a>
+  </div>
+  <div class="film" data-film="hero" data-phone="hero-s"><video muted loop playsinline preload="none" poster="media/hero.webp" aria-label="A round model of the ring road along the Lana river, turning slowly, with cars and buses moving through it"></video></div>
+  <p class="note">A simulation with several guessed inputs, not checked against real traffic. Building colours are invented.</p>
 </header>
-<p id="status" class="band" role="status"></p>
 
 <main>
-<section id="stage" aria-label="Simulated corridor">
-  <div id="panel">
-    <fieldset><legend>Signal strategy</legend><div id="strategies" class="choices"></div></fieldset>
-    <p id="about"></p>
-    <fieldset><legend>Traffic level</legend><div id="scales" class="choices"></div>
-      <p class="hint">Share of the assumed peak volumes, not measured traffic</p></fieldset>
-    <fieldset><legend>Bus priority</legend><div id="buses" class="choices"></div></fieldset>
+<section id="ride">
+  <div class="film" data-film="ridew" data-phone="ridep"><video muted loop playsinline preload="none" poster="media/ridew.webp" aria-label="The road seen from behind one car as it drives through all three junctions"></video></div>
+  <div class="wrap">
+    <h2>Ride through rush hour</h2>
+    <p>The white arrow marks one recorded car, picked because it waits longer than most. Cars turn red when they stand still, and the red block grows the longer they wait.</p>
+    <p id="meter"><b><span id="waited">0</span> s</b><span>standing still so far<br><i id="state">Moving</i></span></p>
   </div>
-  <div id="view">
-    <canvas id="map" role="img" aria-label="Map of the corridor with simulated vehicles and signals"></canvas>
-    <p id="empty" hidden></p>
-    <div id="zooms" class="choices" role="group" aria-label="Map view"></div>
-    <div id="player">
-      <button id="play" type="button">Play</button>
-      <input id="time" type="range" min="0" max="1" step="any" value="0" aria-label="Position in the recording">
-      <output id="clock"></output>
-      <button id="speed" type="button" aria-label="Playback speed">4×</button>
+</section>
+
+<section id="how">
+  <h2>Three ways to run a junction</h2>
+  <div class="ways">
+    <article><div class="film" data-film="j1"><video muted loop playsinline preload="none" poster="media/j1.webp" aria-label="Model of the Boulevard junction, turning"></video></div>
+      <div><h3>A timer follows a plan</h3><p>Every green has a set length, tuned in advance for the traffic level. It never looks at the road, so it can hold a green for nobody while a queue waits next to it.</p><p class="where">Boulevard junction</p></div></article>
+    <article><div class="film" data-film="j2"><video muted loop playsinline preload="none" poster="media/j2.webp" aria-label="Model of the Church bridge junction, turning"></video></div>
+      <div><h3>A sensor waits for a gap</h3><p>Detectors sit 40 metres before the stop line. While cars keep crossing them, the green holds. After a gap, or at a maximum time, it moves on. The frames on the road light up under a vehicle.</p><p class="where">Church bridge junction</p></div></article>
+    <article><div class="film" data-film="j3"><video muted loop playsinline preload="none" poster="media/j3.webp" aria-label="Model of the Elbasan Street junction, turning"></video></div>
+      <div><h3>The AI decides every two seconds</h3><p>It sees vehicles and queues on the roads around the junction, then keeps the green or moves on. It learned by trial and error, on hundreds of simulated rush hours.</p><p class="where">Elbasan Street junction</p></div></article>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Same cars, different signals</h2>
+    <div class="ask"><label for="other">Compare road sensors with</label><select id="other"></select></div>
+    <fieldset id="places"><legend>Junction</legend><div></div></fieldset>
+    <div id="models">
+      <figure id="A"><div class="disc"><canvas role="img"></canvas></div><figcaption></figcaption></figure>
+      <figure id="B"><div class="disc"><canvas role="img"></canvas></div><figcaption></figcaption></figure>
     </div>
-    <ul id="key">
-      <li><i class="car"></i>Moving car</li><li><i class="stopped"></i>Stopped car</li>
-      <li><i class="bus"></i>Bus</li><li><i class="lane"></i>Bus lane</li>
-    </ul>
-    <p id="counts"></p>
+    <div id="flip" role="group" aria-label="Signals shown on the model"></div>
+    <p id="verdict" role="status"></p>
+    <fieldset id="levels"><legend>Traffic, as a share of the assumed peak</legend><div></div></fieldset>
+    <div id="player"><button id="play" type="button">Pause</button><input id="time" type="range" min="0" max="238" step="1" value="45" aria-label="Position in the recording"><output id="clock" for="time"></output></div>
+    <p class="small">Averages of ten simulated rush hours across all three junctions. The model replays four minutes of one of them.</p>
   </div>
 </section>
 
-<section class="band" id="now">
-  <h2 id="nowtitle"></h2>
-  <dl id="figures"></dl>
-</section>
-
-<section class="band" id="compare">
-  <h2>How delay grows with traffic</h2>
-  <p>Lines join the averages. Each dot is one simulated hour with its own random traffic.</p>
-  <fieldset id="lines"><legend>Bus priority in the charts</legend><div id="linechoices" class="choices"></div></fieldset>
-  <ul id="legend"></ul>
-  <div id="charts"></div>
-</section>
-
-<section class="band" id="saving">
-  <h2>Delay saved at each traffic level</h2>
-  <p id="savingnote"></p>
-  <fieldset id="against"><legend>Compare with</legend><div id="againstchoices" class="choices"></div></fieldset>
-  <div id="savingcharts"></div>
-  <div id="cautions"></div>
-</section>
-
-<section class="band" id="data">
-  <h2>The numbers</h2>
-  <div class="tools">
-    <button id="savecsv" type="button">Save all runs as CSV</button>
-    <label class="file">Open a results file<input id="file" type="file" accept=".csv,text/csv"></label>
-    <button id="reset" type="button" hidden>Back to the study's results</button>
+<section id="results">
+  <div class="wrap">
+    <h2>On average delay, the AI never clearly beat the sensors</h2>
+    <p class="lead">Each row is ten simulated rush hours with identical traffic. The centre line is the road sensor. Bars to the right mean vehicles waited longer with the AI.</p>
+    <div class="picks">
+      <fieldset id="who"><legend>AI version</legend><div></div></fieldset>
+      <fieldset id="what"><legend>Delay for</legend><div></div></fieldset>
+    </div>
+    <div id="diff"></div>
+    <p class="small" id="diffnote"></p>
+    <div class="two">
+      <div><h3>We tried a shared goal. It failed.</h3><p>Three AIs that each look after their own junction may work against each other, so a second design gave them one goal. After its pilot it scored 1.68 times the sensors’ score, where lower is better. It needed 1.10 to continue, so it was stopped.</p></div>
+      <div><h3>What this does not show</h3><p>These were simple agents with limited training. The result does not mean that no AI could do better. The obvious next idea is an AI that starts by copying the sensors.</p></div>
+    </div>
+    <details><summary>Every number</summary>
+      <div class="picks"><fieldset id="tablewhat"><legend>Average delay in seconds, for</legend><div></div></fieldset><button id="copy" type="button">Copy as CSV</button></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Every number"><table id="table"></table></div>
+      <p class="small">Averages of ten runs. * The AI trained on 40% to 100% traffic only, so 120% and 140% are new to it. † Some of the ten runs never finished, so the real average is higher.</p>
+    </details>
   </div>
-  <p id="filenote" role="status"></p>
-  <p class="hint" id="tablenote"></p>
-  <div class="scroll"><table id="table"></table></div>
 </section>
 
-<section class="band" id="inputs">
-  <h2>What is real and what is estimated</h2>
-  <dl id="inputlist"></dl>
-  <h3>How it is measured</h3>
-  <p>Vehicles due between 07:30 and 08:30 are measured, after 15 minutes of warm-up. Delay counts time lost in the corridor and time held outside it when the entry road is full. For a given random seed, every strategy gets exactly the same vehicles.</p>
-  <p>Tuned fixed-time, sensor-based and RL signals all aim for the same goal, which counts quiet side roads as well as the average over all vehicles. With bus priority, bus delay is part of the goal too.</p>
-  <p>This is a research demo of recorded simulation runs. It is not live traffic, and it does not control any signal.</p>
+<section id="buses">
+  <div class="wrap">
+    <h2>At full traffic, the AI nearly halved the wait for buses</h2>
+    <div id="race"></div>
+    <div class="two">
+      <p>The three AIs cut average bus delay from 160 to 83 seconds. The gap to a well-tuned timer is not clear, and at 40% to 70% traffic buses waited longer with this AI.</p>
+      <p>Everyone else paid for it. The average vehicle waited 819 seconds, compared with 620 with sensors.</p>
+    </div>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <h2>This describes a model, not the city</h2>
+    <p class="lead">Traffic on four of the seven entry roads is a guess, and the model has not been checked against real streets. Treat every number here as how the model behaves, not as time Tirana would save.</p>
+    <div id="known">
+      <div><h3>Real</h3><p>Roads, lanes and bus lanes, from OpenStreetMap, 23 December 2026. How lanes connect was rebuilt by hand.</p><p>Bus lines and times, from the municipality’s timetable.</p></div>
+      <div><h3>Published</h3><p>Car volumes on Zhan d’Ark, Elbasan Street and G. W. Bush Street, read from a figure in Syla and Lala (2026).</p><p>Signal stages at Elbasan Street, same paper.</p></div>
+      <div class="guess"><h3>Guessed</h3><p>Car volumes on the other four entry roads, and how many cars turn at each junction.</p><p>Signal stages at the Boulevard and Church bridge.</p><p>Time for pedestrians (15 s) and at bus stops (20 s).</p></div>
+    </div>
+    <div class="two">
+      <div><h3>How delay is measured</h3><p>Vehicles due between 07:30 and 08:30 count, after 15 minutes of warm-up. Delay is the time lost on the road plus any time held outside because the entry road is full. Every signal type faces exactly the same vehicles.</p></div>
+      <div><h3>What is left out</h3><p>Motorcycles, trucks, taxis, parking, side streets, pedestrians crossing at the Boulevard and Elbasan Street, and every signal beyond these three junctions.</p></div>
+    </div>
+  </div>
 </section>
 </main>
-<footer class="band">
-  <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Bus timetable: Municipality of Tirana, CC BY-SA 4.0. Simulated with <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>.</p>
-</footer>
-<div id="tip" hidden></div>
+
+<footer><div class="wrap two">
+  <p><b>Erdiona Tola, Polis University.</b> Recorded runs from Eclipse SUMO. This is not live traffic and controls no signal. Building shapes come from the map, some heights are a default, and the building colours are invented.</p>
+  <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Bus timetable: Municipality of Tirana, CC BY-SA 4.0. Volumes: <a href="https://www.informatica.si/index.php/informatica/article/view/10459">Syla and Lala (2026)</a>, Informatica 50(5).</p>
+</div></footer>
+
 <script src="app.js"></script>
-<script src="data/map.js"></script>
-<script src="data/results.js"></script>
+<script src="data/study.js"></script>
+<script src="data/views.js"></script>
+<script src="data/ride.js"></script>
 <script>platform.start();</script>
 </body>
 </html>

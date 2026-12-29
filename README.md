@@ -211,13 +211,14 @@ change, in [`results/first_comparison/`](results/first_comparison/README.md).
 ## Demo platform
 
 Open `platform/index.html` in a browser. It works from the folder, without a server. It
-replays recorded simulation runs on a map, compares the strategies, and saves charts as
-PNG or SVG. A strategy with no runs is shown as "no results yet".
+explains the three kinds of signal, plays recorded simulation runs side by side, and shows
+the results and their limits. The 3D scenes are films made in advance, so nothing heavy runs
+on a phone. [`films/`](films/README.md) has the model and the script that made them.
 
-After `compare.py`, run `python scripts/build_platform.py` to update it. To preview a
-results file without rebuilding, use "Open a results file" on the page. The page leaves out
-rows whose `guess_factor` is not 1, and keeps its "not findings" warning until every run
-says `counted`.
+After `compare.py`, run `python scripts/build_platform.py` to update the numbers and
+recordings. The sentences on the page are written by hand for the current results, so run
+the tests afterwards: `tests/test_platform.py` fails when the headline claims it covers no
+longer match `results/`. The page leaves out rows whose `guess_factor` is not 1.
 
 ## What is real and what is estimated
 

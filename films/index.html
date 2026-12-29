@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Film set</title>
+<script src="vendor/three.min.js"></script>
+<script src="model.js"></script>
+<script>
+  /* Opened by shoot.cjs. Data files call platform.map, platform.city and platform.replay. */
+  const store = { replays: {} };
+  const platform = { map: (d) => { store.map = d; }, city: (d) => { store.city = d; }, replay: (d) => { store.replays[d.name] = d; } };
+  const recording = (name) => new Promise((done, fail) => {
+    const e = Object.assign(document.createElement("script"), { src: `../platform/data/replay/${name}.js`, onload: () => done(store.replays[name]), onerror: fail });
+    document.head.append(e);
+  });
+</script>
+<script src="data/map.js"></script>
+<script src="data/city.js"></script>
