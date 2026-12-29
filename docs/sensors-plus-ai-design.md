@@ -1,0 +1,52 @@
+# Design: AI and sensors working together (`sensors_ai`)
+
+Written and committed on 2026-12-29, before any training of this design. Notes added later are
+dated at the end.
+
+## Question
+
+Can an AI that watches all three junctions make well-tuned sensors better, by adjusting them
+while they run? A tie or a loss is a valid result and will be reported.
+
+## Design
+
+- **The sensors run the lights** with their tuned plan for each traffic level. A green ends after
+  a gap in traffic or at its maximum.
+- **The AI adjusts two settings**, the gap and the maximum green, once per second for the running
+  stage. Stage order, minimum greens, yellow, all-red and the pedestrian stage are out of its
+  reach. No maximum passes 90 s, and gaps stay between 1 and 10 s.
+- **It sees the whole corridor**: vehicles on the roads a green empties and fills, on the
+  competing roads, queues outside the model, and what the other two junctions are doing (the
+  exact list is `INPUTS` in `teamwork.py`). This is more than the sensors see. A real street would need
+  cameras or similar.
+- **It starts as the sensors.** All weights start at zero, which changes nothing. The failed
+  `rl_shared` pilot lacked this. A test checks that results are identical.
+- **One shared goal**: `simulate.score` of the whole corridor, the goal the sensors were tuned for.
+- **Method:** reinforcement learning by evolution strategies (direct policy search) on a linear
+  policy of 180 weights. It scores whole runs, so it needs no per-second reward, which was the
+  suspected weakness of the earlier agents.
+
+## Control experiment
+
+A gain could come from more tuning rather than from an AI reacting to traffic. So `static` gets
+the same trainer, budget and two settings, but one fixed shift per traffic level and no view of
+the traffic (144 numbers). **Only a gain over `static` as well can be credited to the AI's live
+view.**
+
+## Training and choosing
+
+- 16 pairs of runs a round, all eight levels equally. Seeds from 1,000,000 x run number.
+- A 30-round pilot (run 9) comes first and is thrown away. Settings may be changed after it, using
+  validation seeds only, and every attempt is recorded below.
+- Then three AI runs and one `static` run of the same length. Each keeps its checkpoint with
+  the best validation ratio (score divided by the sensors' score, seeds 101-104, mean of levels).
+- The headline run is the one with the best validation ratio. All are reported.
+
+## Comparison
+
+- Seeds 1-30, once, after everything above is fixed. Seeds 11-30 have never been used by any part of
+  the study. Seeds 1-10 were used by the earlier comparison, but not for training or choosing.
+- Against `fixed`, `fixed_tuned`, `actuated` and `static`, at all eight levels.
+- "Better" at a level means that the 95% interval of the seed-paired difference in average delay is
+  below zero for the headline run. Whether the other two runs agree is reported next to it.
+- Average delay, bus delay, delay by entry road and locked runs are reported.
