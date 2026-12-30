@@ -1,6 +1,7 @@
 """Train version 2 of `sensors_ai` (docs/sensors-plus-ai-v2-design.md).
 
-Round 1 plays training traffic with the sensors alone, later rounds with the networks so far. Each round
+Round 1 plays training traffic with the sensors alone, later rounds with the networks so far and the
+margins that practice_v2.py chose for them, on half as many runs. Each round
 collects lessons (lookahead.Lessons), then fits five networks to all of them. Training seeds start at
 100,000,000 x run number.
 
@@ -71,14 +72,18 @@ def main():
         for k in range(1, a.rounds + 1):
             jobs = [(x, 100_000_000 * a.run + 10_000 * k + 100 * n + i, brain,
                      work / f"round{k}_{x}_{i}.pickle")
-                    for n, x in enumerate(LEVELS) for i in range(a.runs_per_level)]
+                    for n, x in enumerate(LEVELS)
+                    for i in range(a.runs_per_level if k == 1 else a.runs_per_level // 2)]
             rounds.append([(j[0], j[1], rows) for j, (rows, _) in
                            zip(jobs, play_all(pool, collect, jobs))])
-            group, explained, count = fit(pool, rounds, 1000 * a.run + k)
-            brain = teamwork.Brain("ai", [group], [(0, MARGIN)] * len(DEMAND_LEVELS))
-            brain.save(lookahead.FOLDER / f"networks_run{a.run}_round{k}.npz")
-            print(f"round {k}: {count} lessons, networks explain {explained:.3f} of unseen runs, "
-                  f"{time.time() - started:.0f} s", flush=True)
+            file = lookahead.FOLDER / f"networks_run{a.run}_round{k}.npz"
+            if not file.exists():
+                group, explained, count = fit(pool, rounds, 1000 * a.run + k)
+                teamwork.Brain("ai", [group], [(0, MARGIN)] * len(DEMAND_LEVELS)).save(file)
+                print(f"round {k}: {count} lessons, networks explain {explained:.3f} of unseen runs, "
+                      f"{time.time() - started:.0f} s", flush=True)
+            chosen = lookahead.FOLDER / f"chosen_after_round{k}.npz"     # margins from practice
+            brain = teamwork.Brain.load(chosen if chosen.exists() else file)
 
 
 if __name__ == "__main__":

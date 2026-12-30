@@ -63,3 +63,6 @@ Seeds 1 to 30 are not used, because version 1's results on them are known.
 2. 2026-12-30, before training: **version 2 is not used above level 1.0.** Version 1 jammed at 1.4, the
    sensors themselves sometimes jam at 1.2, and jammed runs spoil the measured queue costs there (that fit
    explained nothing at 1.2). So the sensors run 1.2 and 1.4 alone.
+3. 2026-12-30: practice after round 1 (49,935 lessons, `practice_after_round1.csv`). The best margin beat
+   the sensors by more than one standard error at all six levels: score 1 to 4% lower. A second round follows,
+   on traffic played by this AI.
