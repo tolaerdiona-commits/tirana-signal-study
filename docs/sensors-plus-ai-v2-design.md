@@ -66,3 +66,7 @@ Seeds 1 to 30 are not used, because version 1's results on them are known.
 3. 2026-12-30: practice after round 1 (49,935 lessons, `practice_after_round1.csv`). The best margin beat
    the sensors by more than one standard error at all six levels: score 1 to 4% lower. A second round follows,
    on traffic played by this AI.
+4. 2026-12-30: practice after round 2 (74,084 lessons, `practice_after_round2.csv`): 3 to 5% lower score at
+   0.4, 0.5, 0.6 and 0.8, 1 to 2% at 0.7 and 1.0. At 1.0 bolder margins sometimes jammed the model, so only the
+   most careful one is of use there. A third round follows, and it is the last one, whatever it gives. Each level then
+   keeps the round and margin that did best in practice, and the final test is run once.

@@ -44,6 +44,18 @@ def main():
     files, rows = sys.argv[1:], []
     groups = [teamwork.Brain.load(lookahead.FOLDER / f).groups[0] for f in files]
     best, plan = [1.0] * len(DEMAND_LEVELS), [None] * len(DEMAND_LEVELS)
+    known, old = {}, lookahead.FOLDER / "practice.csv"
+    if old.exists():        # files that were practised before are not played again
+        with open(old) as f:
+            for row in csv.DictReader(f):
+                known.setdefault(row["file"], []).append(row)
+
+    def consider(g, row):
+        n, mean = DEMAND_LEVELS.index(float(row["level"])), float(row["ratio"])
+        if mean + float(row["error"]) < 1 and mean < best[n]:
+            best[n], plan[n] = mean, (g, float(row["margin"]))
+        rows.append(row)
+
     with ProcessPoolExecutor(os.cpu_count()) as pool:
         base_file = lookahead.FOLDER / "practice_sensors.json"
         if base_file.exists():
@@ -53,18 +65,18 @@ def main():
                             ).reshape(len(LEVELS), len(SEEDS), -1)
             base_file.write_text(json.dumps(base.tolist()) + "\n")
         for g, file in enumerate(files):
-            trying = list(LEVELS)
-            for margin in MARGINS:
+            for row in known.get(file, []):
+                consider(g, row)
+            trying = [] if file in known else list(LEVELS)
+            for margin in MARGINS if trying else []:
                 test = teamwork.Brain("ai", [groups[g]], [(0, margin)] * len(DEMAND_LEVELS))
                 out = np.array(play_all(pool, play, [(x, s, test) for x in trying for s in SEEDS])
                                ).reshape(len(trying), len(SEEDS), -1)
                 for x, played in zip(list(trying), out):
-                    was, n = base[LEVELS.index(x)], DEMAND_LEVELS.index(x)
+                    was = base[LEVELS.index(x)]
                     r = played[:, 0] / was[:, 0]
                     mean, error = float(r.mean()), float(r.std(ddof=1) / len(r) ** 0.5)
-                    if mean + error < 1 and mean < best[n]:
-                        best[n], plan[n] = mean, (g, margin)
-                    rows.append(dict(zip(FIELDS, [
+                    consider(g, dict(zip(FIELDS, [
                         file, margin, x, round(mean, 4), round(error, 4),
                         *(round(float(played[:, k].mean() / was[:, k].mean()), 4) for k in (1, 2)),
                         *(round(float(played[:, k].mean()), 3) for k in (3, 4))])))
