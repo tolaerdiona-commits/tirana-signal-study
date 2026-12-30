@@ -107,7 +107,7 @@ view.**
    a level where validation is not better than the sensors by more than one standard error is left to the sensors.
    Validation, round 1, best margin per level: 0.99 at 0.4, 0.97 at 0.5 and 0.8, 0.98 to 0.99 at
    0.6 and 0.7, and the levels from 1.0 up left to the sensors. Round 2 was better up to 0.6 (0.96 at 0.5) but
-   worse at 0.7 and above. Log: `results/sensors_ai/failed_pilots/try_both_choices.log`.
+   worse at 0.7 and above. Log: `results/sensors_ai/failed_pilots/try_both_choices.txt`.
 9. 2026-12-29, **the final design, used for runs 1 to 3 and `static`**, three rounds each. As 8, and:
    - Each level keeps the round and margin that did best on validation.
    - A queue counts as over only when its entry has been free for 120 s. Before, one second without
