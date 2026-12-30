@@ -118,6 +118,37 @@ def test_what_the_page_says_about_the_ai():
     assert three["lo"] <= 0 <= three["hi"]          # "about as slow as with the ordinary timer"
 
 
+def test_ai_with_sensors_section_still_true():
+    text, levels = words(), {r["x"]: r for r in build_platform.teamwork()}
+    assert js("data/teamwork.js") == list(levels.values()) and len(levels) == 8
+    # Runs where the ordinary timer jammed are left out of the range, for both strategies.
+    runs, jammed = {}, 0
+    for r in build_platform.read("sensors_ai/runs.csv"):
+        runs.setdefault((float(r["scale"]), r["strategy"]), {})[r["seed"]] = r
+    cuts = []
+    for x in (0.4, 0.5, 0.6, 0.7, 0.8, 1.0):
+        timer, ai = runs[x, "fixed"], runs[x, "ai_run1"]
+        kept = [k for k in timer if int(timer[k]["unfinished"]) == 0]
+        jammed += len(timer) - len(kept)
+        cuts.append(round(100 * (1 - sum(float(ai[k]["all_delay_s"]) for k in kept)
+                                 / sum(float(timer[k]["all_delay_s"]) for k in kept))))
+    assert jammed == 1 and levels[1]["fixed"]["locked"] == 1
+    with_jam = round(100 * (1 - levels[1]["ai"]["all"] / levels[1]["fixed"]["all"]))
+    assert f"would be {with_jam}% instead of {cuts[-1]}%" in text
+    assert f"cut delay by {min(cuts)} to {max(cuts)}% at every level up to full traffic" in text
+    clear = {x: r for x, r in levels.items() if r["lo"] > 0 or r["hi"] < 0}
+    assert sorted(clear) == [0.6, 0.8, 1.4]
+    assert clear[0.6]["hi"] < 0 and clear[0.8]["hi"] < 0 and clear[1.4]["lo"] > 0
+    assert [round(-100 * clear[x]["d"] / clear[x]["actuated"]["all"]) for x in (0.6, 0.8)] == [1, 1]
+    full, crowded, most = levels[1], levels[1.2], levels[1.4]
+    assert (f"buses waited {full['ai']['bus']:.0f} seconds instead of "
+            f"{full['actuated']['bus']:.0f}") in text
+    assert f"locked up in {most['ai']['locked']} of 30 runs with the AI and in none" in text
+    assert most["actuated"]["locked"] == 0
+    assert (f"locked up in {crowded['actuated']['locked']} of 30 runs, "
+            f"and the AI in {crowded['ai']['locked']}") in text
+
+
 def test_bus_section_still_true():
     text = words()
     timer, sensors, ai = (average("bus_delay_s", s) for s in ("fixed", "actuated", "rl_corridor"))

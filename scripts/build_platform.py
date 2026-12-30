@@ -2,7 +2,8 @@
 
 Usage: python scripts/build_platform.py [--no-replays]
 
-Writes platform/data/study.js (averages and differences from results/) and one recording of
+Writes platform/data/study.js (averages and differences from results/), teamwork.js (the AI
+that works with the sensors, from results/sensors_ai/) and one recording of
 simulated vehicles per strategy and traffic level. Writes films/data/ (the map and the
 buildings) for films/shoot.cjs. The wording on the page is written by hand:
 tests/test_platform.py fails when a number in it no longer matches results/.
@@ -167,6 +168,28 @@ def against_timer():
     return diff
 
 
+def teamwork():
+    """The AI that works with the sensors, by level. Its test used 30 seeds, so these averages
+    are kept apart from the ten-seed ones in study()."""
+    folder = RESULTS / "sensors_ai"
+    with open(folder / "summary.csv", encoding="utf-8") as f:
+        summary = list(csv.DictReader(f))
+    with open(folder / "differences.csv", encoding="utf-8") as f:
+        gaps = {r["scale"]: r for r in csv.DictReader(f)
+                if r["headline"] == "1" and r["minus"] == "actuated"}
+    levels = {}
+    for r in summary:
+        name = "ai" if r["headline"] == "1" else r["strategy"]
+        if name in ("fixed", "actuated", "ai"):
+            levels.setdefault(r["scale"], {})[name] = {
+                "all": float(r["all_delay_s"]), "bus": float(r["bus_delay_s"]),
+                "locked": int(r["locked_runs"]),
+                "acts": float(r["ended_early"]) + float(r["held"]) > 0}
+    return [{"x": float(x), **by, "d": float(gaps[x]["all_delay_s"]),
+             "lo": float(gaps[x]["all_delay_s_low"]), "hi": float(gaps[x]["all_delay_s_high"])}
+            for x, by in levels.items()]
+
+
 def cases():
     """Every strategy, bus priority and level that has results."""
     return sorted({(r["strategy"], int(r["bus_priority"]), float(r["scale"]))
@@ -186,6 +209,7 @@ def main():
     (OUT / "replay").mkdir(parents=True, exist_ok=True)
     FILMS.mkdir(parents=True, exist_ok=True)
     save(OUT / "study.js", "platform.study", study())
+    save(OUT / "teamwork.js", "platform.teamwork", teamwork())
     net = sumolib.net.readNet(str(NET), withPrograms=True)
     save(FILMS / "map.js", "platform.map", network_map(net))
     save(FILMS / "city.js", "platform.city", city(net))
