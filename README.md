@@ -58,8 +58,9 @@ To produce them again, see [Run it again](docs/reproduce.md).
 ## Demo platform
 
 Open `platform/index.html` in a browser. It works from the folder, without a server. It
-explains the three kinds of signal, plays recorded simulation runs side by side, and shows
-the results and their limits. The 3D scenes are films made in advance, so nothing heavy runs
+explains the three kinds of signal, compares recorded simulation runs behind a divider you
+can drag, and shows the results and their limits. It also has a small game where you run the
+lights. The game has its own invented traffic and is not part of the study. The 3D scenes are films made in advance, so nothing heavy runs
 on a phone. [`films/`](films/README.md) has the model and the script that made them.
 
 After `compare.py`, run `python scripts/build_platform.py` to update the numbers and

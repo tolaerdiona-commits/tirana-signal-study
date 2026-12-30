@@ -3,7 +3,8 @@
 Usage: python scripts/build_platform.py [--no-replays]
 
 Writes platform/data/study.js (averages and differences from results/), teamwork.js (the AI
-that works with the sensors, from results/sensors_ai/) and one recording of
+that works with the sensors, from results/sensors_ai/), game.js (lanes for the game, whose
+traffic is invented and is not part of the study) and one recording of
 simulated vehicles per strategy and traffic level. Writes films/data/ (the map and the
 buildings) for films/shoot.cjs. The wording on the page is written by hand:
 tests/test_platform.py fails when a number in it no longer matches results/.
@@ -12,6 +13,7 @@ import argparse
 import csv
 import gzip
 import json
+import math
 import re
 import tempfile
 import xml.etree.ElementTree as ET
@@ -190,6 +192,74 @@ def teamwork():
             for x, by in levels.items()]
 
 
+# The game's lanes at the Boulevard: signal link number, and vehicles a minute (invented).
+GAME = {"tls": "J1_boulevard", "at": (178, 292), "reach": 150,
+        "ring": {0: 2, 1: 5, 2: 6, 3: 4, 22: 2, 23: 5, 24: 6, 25: 4},
+        "boulevard": {10: 2, 11: 5, 12: 5, 18: 1, 19: 5, 20: 5, 17: 2}}
+
+
+def game(net):
+    """The path of every lane in the game, in metres, and where its stop line is."""
+    inner = sumolib.net.readNet(str(NET), withInternal=True)
+    tls = next(t for t in net.getTrafficLights() if t.getID() == GAME["tls"])
+    links = {i: (a, b) for a, b, i in tls.getConnections()}
+    x0, y0 = GAME["at"]
+
+    def far(p):
+        return ((p[0] - x0) ** 2 + (p[1] - y0) ** 2) ** 0.5 > GAME["reach"]
+
+    def join(a, b):
+        """Points inside the junction between two connected lanes."""
+        via = next(c.getViaLaneID() for c in a.getEdge().getOutgoing()[b.getEdge()]
+                   if c.getFromLane() == a and c.getToLane() == b)
+        points = []
+        while via:
+            lane = inner.getLane(via)
+            points += [p[:2] for p in lane.getShape()]
+            via = next((c.getViaLaneID() for c in lane.getOutgoing()), "")
+        return points
+
+    def straightest(lane, options, forward):
+        def turn(other):
+            a, b = (lane, other) if forward else (other, lane)
+            (ax, ay), (bx, by) = a.getShape()[-2][:2], a.getShape()[-1][:2]
+            (cx, cy), (dx, dy) = b.getShape()[0][:2], b.getShape()[1][:2]
+            u, v = (bx - ax, by - ay), (dx - cx, dy - cy)
+            return -(u[0] * v[0] + u[1] * v[1]) / (math.hypot(*u) * math.hypot(*v))
+        return min(options, key=turn, default=None)
+
+    order = {lane.getID(): i for i, lane in enumerate(record.signal_lanes(net))}
+    routes = []
+    for side in ("ring", "boulevard"):
+        for link, rate in GAME[side].items():
+            start, lane = links[link]
+            before = [p[:2] for p in start.getShape()]
+            first = start
+            while not far(before[0]):
+                came = [c.getFromLane() for e in first.getEdge().getIncoming().values()
+                        for c in e if c.getToLane() == first]
+                back = straightest(first, came, False)
+                if back is None:
+                    break
+                before = [p[:2] for p in back.getShape()] + join(back, first) + before
+                first = back
+            after = join(start, lane) + [p[:2] for p in lane.getShape()]
+            while not far(after[-1]):
+                ahead = straightest(lane, [c.getToLane() for c in lane.getOutgoing()], True)
+                if ahead is None:
+                    break
+                after += join(lane, ahead) + [p[:2] for p in ahead.getShape()]
+                lane = ahead
+            while len(before) > 2 and far(before[1]):
+                before = before[1:]
+            routes.append({"side": side, "rate": rate, "from": order[start.getID()],
+                           "to": lane.getID(), "before": flat(before), "after": flat(after)})
+    return {"routes": routes, "bars": {
+        side: sorted({order[a.getID()] for a, _, i in tls.getConnections()
+                      if (i in GAME["ring"] or i in (4, 5, 26, 27)) == (side == "ring")})
+        for side in ("ring", "boulevard")}}
+
+
 def cases():
     """Every strategy, bus priority and level that has results."""
     return sorted({(r["strategy"], int(r["bus_priority"]), float(r["scale"]))
@@ -211,6 +281,7 @@ def main():
     save(OUT / "study.js", "platform.study", study())
     save(OUT / "teamwork.js", "platform.teamwork", teamwork())
     net = sumolib.net.readNet(str(NET), withPrograms=True)
+    save(OUT / "game.js", "platform.game", game(net))
     save(FILMS / "map.js", "platform.map", network_map(net))
     save(FILMS / "city.js", "platform.city", city(net))
     if a.no_replays:

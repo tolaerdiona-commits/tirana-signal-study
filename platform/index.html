@@ -9,14 +9,18 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav aria-label="Sections"><b>Tirana signal study</b><span><a href="#how">How it works</a><a href="#game">Play</a><a href="#compare">Compare</a><a href="#results">Results</a><a href="#limits">Limits</a></span></nav>
 <header id="hero">
-  <nav aria-label="Sections"><b>Tirana signal study</b><span><a href="#how">How it works</a><a href="#compare">Compare</a><a href="#results">Results</a><a href="#limits">Limits</a></span></nav>
   <div class="words">
     <h1>Can smarter traffic lights cut the wait in Tirana?</h1>
     <p>In our simulation of three ring road junctions, yes. At full traffic, road sensors cut average delay by 26% compared with an ordinary timer. AI at one junction, with sensors at the other two, cut it by 19%.</p>
-    <a class="go" href="#compare">Compare them yourself</a>
+    <p class="actions"><a class="go" href="#game">Run the lights yourself</a><a class="go line" href="#compare">Compare them</a></p>
   </div>
   <div class="film" data-film="hero" data-phone="hero-s"><video muted loop playsinline preload="none" poster="media/hero.webp" aria-label="A round model of the ring road along the Lana river, turning slowly, with cars and buses moving through it"></video></div>
+  <div id="dial">
+    <div><label for="busy">How busy is the road? <b id="busyat">100%</b></label><input id="busy" type="range" min="0" max="7" step="1" value="5"><p class="small">100% is the assumed rush-hour peak. Bars show average delay per vehicle.</p></div>
+    <div id="gauges" role="group" aria-label="Average delay"></div>
+  </div>
   <p class="note">A simulation with several guessed inputs, not checked against real traffic. Building colours are invented.</p>
 </header>
 
@@ -27,6 +31,7 @@
     <h2>Ride through rush hour</h2>
     <p>The white arrow marks one recorded car, picked because it waits longer than most. Cars turn red when they stand still, and the red block grows the longer they wait.</p>
     <p id="meter"><b><span id="waited">0</span> s</b><span>standing still so far<br><i id="state">Moving</i></span></p>
+    <div id="trip" role="img" aria-label="The trip from start to end, with the stops in red"></div>
   </div>
 </section>
 
@@ -42,20 +47,56 @@
   </div>
 </section>
 
+<section id="game">
+  <div class="wrap">
+    <h2>Now you run the lights</h2>
+    <p class="lead">Choose which road gets the green. Every change costs a few seconds of red for both. You have one minute, and the timer and the sensors face the same cars. The lowest average wait wins.</p>
+    <div id="gamebox" class="scene"><img alt=""><canvas id="gamemodel" role="img" aria-label="The Boulevard junction with moving cars. Red cars are standing still."></canvas><img alt=""></div>
+    <div id="controls">
+      <div id="gameover" hidden role="status"><strong></strong><span></span></div>
+      <button id="startgame" class="go" type="button">Start the minute</button>
+      <div id="roads" role="group" aria-label="Give green to">
+        <button id="go-ring" type="button"><i></i><b>Ring road</b><small></small></button>
+        <button id="go-boulevard" type="button"><i></i><b>Boulevard</b><small></small></button>
+      </div>
+      <div id="score">
+        <p>Average wait <b id="left">1:00</b></p>
+        <div id="s-you"><span>You</span><div><i></i></div><b>0.0 s</b></div>
+        <div id="s-timer"><span>Timer</span><div><i></i></div><b>0.0 s</b></div>
+        <div id="s-sensors"><span>Sensors</span><div><i></i></div><b>0.0 s</b></div>
+      </div>
+    </div>
+    <p class="small">This is a game with invented traffic and simpler rules. It is not part of the study, and its scores are not results.</p>
+  </div>
+</section>
+
 <section id="compare">
   <div class="wrap">
     <h2>Same cars, different signals</h2>
     <div class="ask"><label for="other">Compare</label><select id="other"></select></div>
     <fieldset id="places"><legend>Junction</legend><div></div></fieldset>
     <div id="models">
-      <figure id="A"><div class="disc"><canvas role="img"></canvas></div><figcaption></figcaption></figure>
-      <figure id="B"><div class="disc"><canvas role="img"></canvas></div><figcaption></figcaption></figure>
+      <div class="scene"><img alt=""><canvas id="model" role="img"></canvas><img alt=""></div>
+      <span class="chip" id="chipA" aria-hidden="true"></span><span class="chip" id="chipB" aria-hidden="true"></span>
+      <div id="divider" role="slider" tabindex="0" aria-label="Divider between the two signals" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i></div>
+      <output id="tip" hidden></output>
     </div>
-    <div id="flip" role="group" aria-label="Signals shown on the model"></div>
+    <div id="sides">
+      <div id="A"><strong id="nameA"></strong><p><b id="delayA"></b> s</p><span>average delay<br><span id="busA"></span></span><em><b id="nowA">…</b> standing still now</em></div>
+      <div id="B"><strong id="nameB"></strong><p><b id="delayB"></b> s</p><span>average delay<br><span id="busB"></span></span><em><b id="nowB">…</b> standing still now</em></div>
+    </div>
     <p id="verdict" role="status"></p>
+    <div id="player">
+      <button id="play" type="button">Pause</button>
+      <div id="track">
+        <svg viewBox="0 0 238 100" preserveAspectRatio="none" aria-hidden="true"><path id="gap"/><path id="lineA"/><path id="lineB"/></svg>
+        <input id="time" type="range" min="0" max="238" step="1" value="45" aria-label="Position in the recording"><i id="head"></i>
+      </div>
+      <output id="clock" for="time"></output>
+    </div>
+    <p class="small" id="key"><b>Left side</b> <b>Right side</b> Vehicles standing still in the whole model, during the four minutes shown.</p>
     <fieldset id="levels"><legend>Traffic, as a share of the assumed peak</legend><div></div></fieldset>
-    <div id="player"><button id="play" type="button">Pause</button><input id="time" type="range" min="0" max="238" step="1" value="45" aria-label="Position in the recording"><output id="clock" for="time"></output></div>
-    <p class="small">Averages of ten simulated rush hours across all three junctions. The model replays four minutes of one of them. Where AI runs one junction, it is Elbasan Street, and sensors run the other two.</p>
+    <p class="small">Drag the divider to compare. Tap a car to see how long it has stood still. Delays are averages of ten simulated rush hours across all three junctions, and the model replays four minutes of one of them. Where AI runs one junction, it is Elbasan Street, and sensors run the other two.</p>
   </div>
 </section>
 
@@ -69,6 +110,7 @@
       <fieldset id="what"><legend>Delay for</legend><div></div></fieldset>
     </div>
     <div id="diff"></div>
+    <div id="detail"><p role="status"></p><button id="watch" class="go" type="button">Watch this one</button></div>
     <p class="small" id="diffnote"></p>
     <div class="two">
       <div><h3>Did the AI help?</h3><p>Against an ordinary timer, yes. With AI at Elbasan Street and sensors at the other two junctions, average delay was 18 to 28% lower at every level up to full traffic.</p><p>Against sensors, no. This AI never clearly beat them on average delay, and at full traffic using it instead of the sensors at Elbasan Street added 9%. With AI at all three junctions, full traffic was about as slow as with the ordinary timer.</p></div>
@@ -132,9 +174,11 @@
   <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. Bus timetable: Municipality of Tirana, CC BY-SA 4.0. Volumes: <a href="https://www.informatica.si/index.php/informatica/article/view/10459">Syla and Lala (2026)</a>, Informatica 50(5).</p>
 </div></footer>
 
+<script src="game.js"></script>
 <script src="app.js"></script>
 <script src="data/study.js"></script>
 <script src="data/teamwork.js"></script>
+<script src="data/game.js"></script>
 <script src="data/views.js"></script>
 <script src="data/ride.js"></script>
 <script>platform.start();</script>
