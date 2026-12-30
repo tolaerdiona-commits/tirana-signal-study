@@ -12,7 +12,7 @@ python -m pytest tests
 ```
 
 SUMO comes with `pip`, so there is no separate install. This was checked on Linux with Python
-3.13: all 42 tests passed, in about 5 minutes on four cores. Other systems have not been tried.
+3.13: all 44 tests passed, in about 5 minutes on four cores. Other systems have not been tried.
 
 ## See results without waiting
 

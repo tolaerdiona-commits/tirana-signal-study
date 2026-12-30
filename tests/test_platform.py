@@ -104,9 +104,8 @@ def test_sensors_beat_the_ordinary_timer_everywhere():
                  compared_with="fixed_tuned")
     assert len(timer) == 8 and all(float(r["low_s"]) <= 0 for r in timer)
     assert all(d["hi"] >= 0 for d in others)        # "nothing else we tested clearly beat them"
-    tuned, mixed = against("fixed", "fixed_tuned"), against("fixed", "rl_one_junction")
+    tuned = against("fixed", "fixed_tuned")
     assert f"road sensors cut average delay by {-sensors[1]['pct']:.0f}% compared" in text
-    assert f"with sensors at the other two, cut it by {-mixed[1]['pct']:.0f}%" in text
     assert f"cut delay by {-tuned[0.4]['pct']:.0f}% in the lightest traffic, as much as" in text
     assert round(tuned[0.4]["pct"]) == round(sensors[0.4]["pct"])
     assert (f"it managed {-tuned[1]['pct']:.0f}%, and the sensors "
@@ -154,6 +153,33 @@ def test_ai_with_sensors_section_still_true():
     assert f"waited {more(0.7, north)} seconds longer at 70% and {more(0.8, north)} seconds" in text
     assert (f"waited {float(old[1]['bus_delay_s']):.0f} seconds instead of "
             f"{float(new[1]['bus_delay_s']):.0f}") in text
+
+
+def test_short_answers_still_true():
+    """The one-line answers beside the moving charts."""
+    text, levels = words(), {r["x"]: r for r in build_platform.teamwork()}
+    assert "it beat the timer. Sensors did better." in text         # numbers: the test above
+    order = [average("all_delay_s", s) for s in ("fixed", "rl_corridor", "rl_one_junction", "actuated")]
+    assert order == sorted(order, reverse=True)
+    for x, r in levels.items():
+        way = r["ways"]["all"]
+        assert (way["d"], way["lo"], way["hi"]) == (r["d"], r["lo"], r["hi"])
+        assert abs(way["from"] - r["actuated"]["all"]) < 0.06 and abs(way["to"] - r["ai"]["all"]) < 0.06
+    bus, north = ({x: r["ways"][k] for x, r in levels.items()} for k in ("bus", "north"))
+    assert bus[0.5]["hi"] < 0 < bus[0.7]["lo"]                      # "Mixed for buses"
+    assert f"waited {bus[0.7]['d']:.0f} seconds longer at 70% traffic" in text
+    assert north[0.8]["lo"] > 0 and f"paid for it: {north[0.8]['d']:.0f} seconds longer" in text
+    others = [average("bus_delay_s", s) for s in ("fixed", "actuated", "rl_one_junction", "fixed_tuned")]
+    assert average("bus_delay_s", "rl_corridor") < min(others)      # "quickest for buses"
+
+
+def test_map_of_guesses_matches_the_inputs():
+    net = sumolib.net.readNet(str(NET), withPrograms=True)
+    data = js("data/map.js")
+    assert data == build_platform.roads(net)
+    named = [r for r in data["roads"] if "name" in r]
+    assert len(named) == 7 and sum(r["published"] for r in named) == 3
+    assert "4 of 7" in PAGE and "3 of 7" in PAGE
 
 
 def test_bus_section_still_true():

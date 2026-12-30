@@ -9,11 +9,11 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav aria-label="Sections"><b>Tirana signal study</b><span><a href="#how">How it works</a><a href="#game">Play</a><a href="#compare">Compare</a><a href="#results">Results</a><a href="#limits">Limits</a></span></nav>
+<nav aria-label="Sections"><b>Tirana signal study</b><span><a href="#how">How it works</a><a href="#game">Play</a><a href="#compare">Compare</a><a href="#results">Results</a><a href="#limits">Limits</a><a href="#built">Built</a></span></nav>
 <header id="hero">
   <div class="words">
     <h1>Can smarter traffic lights cut the wait in Tirana?</h1>
-    <p>In our simulation of three ring road junctions, yes. At full traffic, road sensors cut average delay by 26% compared with an ordinary timer. AI at one junction, with sensors at the other two, cut it by 19%.</p>
+    <p>In our simulation of three ring road junctions, yes. At full traffic, road sensors cut average delay by 26% compared with an ordinary timer.</p>
     <p class="actions"><a class="go" href="#game">Run the lights yourself</a><a class="go line" href="#compare">Compare them</a></p>
   </div>
   <div class="film" data-film="hero" data-phone="hero-s"><video muted loop playsinline preload="none" poster="media/hero.webp" aria-label="A round model of the ring road along the Lana river, turning slowly, with cars and buses moving through it"></video></div>
@@ -21,7 +21,7 @@
     <div><label for="busy">How busy is the road? <b id="busyat">100%</b></label><input id="busy" type="range" min="0" max="7" step="1" value="5"><p class="small">100% is the assumed rush-hour peak. Bars show average delay per vehicle.</p></div>
     <div id="gauges" role="group" aria-label="Average delay"></div>
   </div>
-  <p class="note">A simulation with several guessed inputs, not checked against real traffic. Building colours are invented.</p>
+  <p class="note"><b>A project by Erdiona Tola.</b> A simulation with several guessed inputs, not checked against real traffic. Building colours are invented.</p>
 </header>
 
 <main>
@@ -29,7 +29,7 @@
   <div class="film" data-film="ridew" data-phone="ridep"><video muted loop playsinline preload="none" poster="media/ridew.webp" aria-label="The road seen from behind one car as it drives through all three junctions"></video></div>
   <div class="wrap">
     <h2>Ride through rush hour</h2>
-    <p>The white arrow marks one recorded car, picked because it waits longer than most. Cars turn red when they stand still, and the red block grows the longer they wait.</p>
+    <p>Follow the white arrow. Cars turn red when they stand still.</p>
     <p id="meter"><b><span id="waited">0</span> s</b><span>standing still so far<br><i id="state">Moving</i></span></p>
     <div id="trip" role="img" aria-label="The trip from start to end, with the stops in red"></div>
   </div>
@@ -39,18 +39,24 @@
   <h2>Three ways to run a junction</h2>
   <div class="ways">
     <article><div class="film" data-film="j1"><video muted loop playsinline preload="none" poster="media/j1.webp" aria-label="Model of the Boulevard junction, turning"></video></div>
-      <div><h3>A timer follows a plan</h3><p>Every green has a set length. It never looks at the road, so it can hold a green for nobody while a queue waits next to it. We do not have the city’s real timings, so our ordinary timer is a stand-in with a 120-second cycle.</p><p class="where">Boulevard junction</p></div></article>
+      <div><h3>A timer follows a plan</h3><div class="mini" data-kind="timer" aria-hidden="true"><div><b></b><s></s><i></i></div><div><b></b><s></s><i></i></div></div><p>It never looks at the road, so it can hold a green for nobody.</p><p class="where">Boulevard junction</p></div></article>
     <article><div class="film" data-film="j2"><video muted loop playsinline preload="none" poster="media/j2.webp" aria-label="Model of the Church bridge junction, turning"></video></div>
-      <div><h3>A sensor waits for a gap</h3><p>Detectors sit 40 metres before the stop line. While cars keep crossing them, the green holds. After a gap, or at a maximum time, it moves on. The frames on the road light up under a vehicle.</p><p class="where">Church bridge junction</p></div></article>
+      <div><h3>A sensor waits for a gap</h3><div class="mini" data-kind="sensor" aria-hidden="true"><div><b></b><s></s><i></i></div><div><b></b><s></s><i></i></div></div><p>While cars keep coming, the green holds.</p><p class="where">Church bridge junction</p></div></article>
     <article><div class="film" data-film="j3"><video muted loop playsinline preload="none" poster="media/j3.webp" aria-label="Model of the Elbasan Street junction, turning"></video></div>
-      <div><h3>The AI decides every two seconds</h3><p>It sees vehicles and queues on the roads around the junction, then keeps the green or moves on. It learned by trial and error, on hundreds of simulated rush hours.</p><p class="where">Elbasan Street junction</p></div></article>
+      <div><h3>The AI decides every two seconds</h3><div class="mini" data-kind="ai" aria-hidden="true"><div><b></b><s></s><i></i></div><div><b></b><s></s><i></i></div></div><p>It looks at the queues, then keeps the green or moves on.</p><p class="where">Elbasan Street junction</p></div></article>
   </div>
+  <details class="more"><summary>How each one works</summary><div class="two">
+    <p><b>Timer.</b> Every green has a set length. We do not have the city’s real timings, so our ordinary timer is a stand-in with a 120-second cycle.</p>
+    <p><b>Sensors.</b> Detectors sit 40 metres before the stop line. After a gap, or at a maximum time, the green moves on. The frames on the road in the film light up under a vehicle.</p>
+    <p><b>AI.</b> It sees vehicles and queues on the roads around the junction. It learned by trial and error, on hundreds of simulated rush hours.</p>
+    <p>The small drawings show the idea only. They are not recordings.</p>
+  </div></details>
 </section>
 
 <section id="game">
   <div class="wrap">
     <h2>Now you run the lights</h2>
-    <p class="lead">Choose which road gets the green. Every change costs a few seconds of red for both. You have one minute, and the timer and the sensors face the same cars. The lowest average wait wins.</p>
+    <p class="lead">Give one road the green. You have a minute to beat the timer and the sensors.</p>
     <div id="gamebox" class="scene"><img alt=""><canvas id="gamemodel" role="img" aria-label="The Boulevard junction with moving cars. Red cars are standing still."></canvas><img alt=""></div>
     <div id="controls">
       <div id="gameover" hidden role="status"><strong></strong><span></span></div>
@@ -66,7 +72,7 @@
         <div id="s-sensors"><span>Sensors</span><div><i></i></div><b>0.0 s</b></div>
       </div>
     </div>
-    <p class="small">This is a game with invented traffic and simpler rules. It is not part of the study, and its scores are not results.</p>
+    <p class="small">A game with invented traffic, not part of the study. Every change costs a few seconds of red for both roads.</p>
   </div>
 </section>
 
@@ -94,16 +100,20 @@
       </div>
       <output id="clock" for="time"></output>
     </div>
-    <p class="small" id="key"><b>Left side</b> <b>Right side</b> Vehicles standing still in the whole model, during the four minutes shown.</p>
+    <p class="small" id="key"><b>Left side</b> <b>Right side</b> Vehicles standing still</p>
     <fieldset id="levels"><legend>Traffic, as a share of the assumed peak</legend><div></div></fieldset>
-    <p class="small">Drag the divider to compare. Tap a car to see how long it has stood still. Delays are averages of ten simulated rush hours across all three junctions, and the model replays four minutes of one of them. Where AI runs one junction, it is Elbasan Street, and sensors run the other two.</p>
+    <p class="small">Drag the divider. Tap a car to see its wait.</p>
+    <details class="more"><summary>What you are looking at</summary><div class="two">
+      <p>The model replays four minutes of one simulated rush hour, and the line counts vehicles standing still in the whole model during them. Delays are averages of ten rush hours across all three junctions.</p>
+      <p>Where AI runs one junction, it is Elbasan Street, and sensors run the other two.</p>
+    </div></details>
   </div>
 </section>
 
 <section id="results">
   <div class="wrap">
     <h2>Sensors cut delay at every level up to full traffic</h2>
-    <p class="lead">On average delay, none of the other signals in this chart clearly beat them. Each row is ten simulated rush hours with identical traffic. Bars to the left of the centre line mean less waiting, bars to the right mean more.</p>
+    <p class="lead">Left of the line is less waiting, right is more. Tap a row.</p>
     <div class="picks">
       <fieldset id="who"><legend>Signals</legend><div></div></fieldset>
       <fieldset id="versus"><legend>Compared with</legend><div></div></fieldset>
@@ -112,12 +122,23 @@
     <div id="diff"></div>
     <div id="detail"><p role="status"></p><button id="watch" class="go" type="button">Watch this one</button></div>
     <p class="small" id="diffnote"></p>
-    <div class="two">
-      <div><h3>Did the AI help?</h3><p>Against an ordinary timer, yes. With AI at Elbasan Street and sensors at the other two junctions, average delay was 18 to 28% lower at every level up to full traffic.</p><p>Against sensors, no. This AI never clearly beat them on average delay, and at full traffic using it instead of the sensors at Elbasan Street added 9%. With AI at all three junctions, full traffic was about as slow as with the ordinary timer.</p></div>
-      <div><h3>Tuning matters too</h3><p>The sensors were tuned for each traffic level and the ordinary timer was not, so part of the gain is tuning. A timer tuned the same way cut delay by 29% in the lightest traffic, as much as the sensors. At full traffic it managed 7%, and the sensors 26%.</p></div>
-      <div><h3>We tried a shared goal. It failed.</h3><p>Three AIs that each look after their own junction may work against each other, so a second design gave them one goal. After its pilot it scored 1.68 times the sensors’ score, where lower is better. It needed 1.10 to continue, so it was stopped.</p></div>
-      <div><h3>What this does not show</h3><p>These were simple agents with limited training. The result does not mean that no AI could do better. So we built one that works with the sensors instead. Its results come next.</p></div>
+    <div id="asked">
+      <fieldset id="ask"><legend>Ask the simulation</legend><div></div></fieldset>
+      <div id="answers">
+        <p data-ask="help"><b>At one junction, it beat the timer. Sensors did better.</b> Full traffic, average delay.</p>
+        <p data-ask="tuning"><b>In light traffic, tuning was enough.</b> At full traffic, sensors were far ahead.</p>
+        <p data-ask="goal"><b>It failed our test, so we stopped it.</b> Three AIs shared one goal. Lower is better.</p>
+      </div>
+      <div id="queues"></div>
+      <p><a class="go" href="#together">See the AI that did better</a></p>
     </div>
+    <details class="more"><summary>The full answers</summary><div class="two">
+      <div><h3>Did the AI help?</h3><p>Against an ordinary timer, yes. With AI at Elbasan Street and sensors at the other two junctions, average delay was 18 to 28% lower at every level up to full traffic.</p><p>Against sensors, no. This AI never clearly beat them on average delay, and at full traffic using it instead of the sensors at Elbasan Street added 9%. With AI at all three junctions, full traffic was about as slow as with the ordinary timer.</p><p>Nothing else in the chart above clearly beat the sensors on average delay either.</p></div>
+      <div><h3>Was it just tuning?</h3><p>The sensors were tuned for each traffic level and the ordinary timer was not, so part of the gain is tuning. A timer tuned the same way cut delay by 29% in the lightest traffic, as much as the sensors. At full traffic it managed 7%, and the sensors 26%.</p></div>
+      <div><h3>Can AIs share a goal?</h3><p>Three AIs that each look after their own junction may work against each other, so a second design gave them one goal. After its pilot it scored 1.68 times the sensors’ score, where lower is better. It needed 1.10 to continue, so it was stopped.</p></div>
+      <div><h3>What this does not show</h3><p>These were simple agents with limited training. The result does not mean that no AI could do better. So we built one that works with the sensors instead.</p></div>
+      <div><h3>Reading the chart</h3><p>Each row is ten simulated rush hours with identical traffic. Dots are averages and bars are 95% intervals. A hollow dot means the interval includes zero, so the runs show no clear difference. Long bars are cut at the edge.</p></div>
+    </div></details>
     <details><summary>Every number</summary>
       <div class="picks"><fieldset id="tablewhat"><legend>Average delay in seconds, for</legend><div></div></fieldset><button id="copy" type="button">Copy as CSV</button></div>
       <div class="scroll" tabindex="0" role="region" aria-label="Every number"><table id="table"></table></div>
@@ -129,32 +150,59 @@
 <section id="together">
   <div class="wrap">
     <h2>Up to 80% traffic, AI and sensors together beat sensors alone</h2>
-    <p class="lead">Here the sensors run the lights at all three junctions. The AI watches all the roads and may only end a green early or hold it a little longer. It stepped in on about one green in four in light traffic and one in 26 at full traffic. Above that, the sensors run alone.</p>
-    <table id="team"></table>
-    <p class="small">Average delay in seconds, over thirty simulated rush hours instead of ten, so the averages differ from those above. † Some of the thirty runs never finished, so the real average is higher.</p>
-    <div class="two">
-      <div><h3>What the AI added</h3><p>Delay was 3 to 6% lower than with sensors alone from 40% to 80% traffic. At full traffic there was no clear difference.</p></div>
-      <div><h3>Better than the ordinary timer</h3><p>Together they cut delay by 26 to 36% at every level up to full traffic. Most of that comes from the sensors, and part of it from tuning, which the ordinary timer did not get.</p></div>
-      <div><h3>Not everyone gained</h3><p>At 70% traffic buses waited 3 seconds longer than with sensors alone. Traffic from the north on the Boulevard waited 15 seconds longer at 70% and 35 seconds longer at 80%.</p></div>
-      <div><h3>A second attempt</h3><p>The first version gained about 1% at two levels and jammed more often in the heaviest traffic. At full traffic it was still better for buses, which waited 121 seconds instead of 138. The new one was trained only once, so another training could turn out better or worse.</p></div>
+    <p class="lead">The sensors run the lights. The AI may only end a green early or hold it a little longer.</p>
+    <fieldset id="view"><legend>What the AI changed for</legend><div></div></fieldset>
+    <div id="views">
+      <p data-view="all">3 to 6% less delay, up to 80% traffic.</p>
+      <p data-view="bus">Mixed for buses. They waited 3 seconds longer at 70% traffic.</p>
+      <p data-view="north">One road paid for it: 35 seconds longer at 80% traffic.</p>
     </div>
+    <div id="columns" role="group" aria-label="Change in delay compared with sensors alone, by traffic level"></div>
+    <div id="trio"></div>
+    <p class="small">Bars down mean less waiting than with sensors alone, red bars up mean more. A hollow bar means no clear difference. Above 100% the sensors run alone. Each view has its own scale.</p>
+    <details class="more"><summary>The numbers and the catches</summary>
+      <table id="team"></table>
+      <p class="small">Average delay in seconds, over thirty simulated rush hours instead of ten, so the averages differ from those above. † Some of the thirty runs never finished, so the real average is higher.</p>
+      <div class="two">
+        <div><h3>How it works</h3><p>Here the sensors run the lights at all three junctions. The AI watches all the roads and may only end a green early or hold it a little longer. It stepped in on about one green in four in light traffic and one in 26 at full traffic. Above that, the sensors run alone.</p></div>
+        <div><h3>What the AI added</h3><p>Delay was 3 to 6% lower than with sensors alone from 40% to 80% traffic. At full traffic there was no clear difference.</p></div>
+        <div><h3>Better than the ordinary timer</h3><p>Together they cut delay by 26 to 36% at every level up to full traffic. Most of that comes from the sensors, and part of it from tuning, which the ordinary timer did not get.</p></div>
+        <div><h3>Not everyone gained</h3><p>At 70% traffic buses waited 3 seconds longer than with sensors alone. Traffic from the north on the Boulevard waited 15 seconds longer at 70% and 35 seconds longer at 80%.</p></div>
+        <div><h3>A second attempt</h3><p>The first version gained about 1% at two levels and jammed more often in the heaviest traffic. At full traffic it was still better for buses, which waited 121 seconds instead of 138. The new one was trained only once, so another training could turn out better or worse.</p></div>
+      </div>
+    </details>
   </div>
 </section>
 
 <section id="buses">
   <div class="wrap">
     <h2>At full traffic, AI cut the wait for buses by more than half</h2>
+    <fieldset id="riders"><legend>Average delay for</legend><div></div></fieldset>
     <div id="race"></div>
-    <div class="two">
-      <p>With AI at all three junctions, average bus delay fell from 189 seconds with the ordinary timer to 83. Sensors reached 160. The gap to a tuned timer is not clear, and at 40% to 70% traffic buses waited longer with this AI than with sensors.</p>
-      <p>Other traffic did not gain. The average vehicle waited 819 seconds, compared with 837 with the ordinary timer and 620 with sensors.</p>
+    <div id="raced">
+      <p data-ride="bus_delay_s">AI at all three was quickest for buses. The gap to a tuned timer is not clear.</p>
+      <p data-ride="all_delay_s">Counting everyone, it was about as slow as the ordinary timer.</p>
     </div>
+    <details class="more"><summary>More about buses</summary><div class="two"><p>With AI at all three junctions, average bus delay fell from 189 seconds with the ordinary timer to 83. Sensors reached 160. The gap to a tuned timer is not clear, and at 40% to 70% traffic buses waited longer with this AI than with sensors.</p><p>Other traffic did not gain. The average vehicle waited 819 seconds, compared with 837 with the ordinary timer and 620 with sensors.</p></div></details>
   </div>
 </section>
 
 <section id="limits">
   <div class="wrap">
     <h2>This describes a model, not the city</h2>
+    <p class="lead">It has not been checked against real streets. Tap to see what we know and what we guessed.</p>
+    <div id="sure">
+      <div id="map" role="img" aria-label="Map of the modelled roads, with seven entry roads"></div>
+      <div>
+        <fieldset id="show"><legend>Show on the map</legend><div></div></fieldset>
+        <div id="shown">
+          <p data-show="guess"><b>4 of 7</b> entry roads have guessed traffic. That is nearly half of all cars.</p>
+          <p data-show="published"><b>3 of 7</b> entry roads use published car counts.</p>
+          <p data-show="real"><b>Real</b> roads, lanes and bus lanes from the map, and real bus timetables.</p>
+        </div>
+      </div>
+    </div>
+    <details class="more"><summary>Every source, guess and gap</summary>
     <p class="lead">Traffic on four of the seven entry roads is a guess, and the model has not been checked against real streets. Treat every number here as how the model behaves, not as time Tirana would save.</p>
     <div id="known">
       <div><h3>Real</h3><p>Roads, lanes and bus lanes, from OpenStreetMap, 23 December 2026. How lanes connect was rebuilt by hand.</p><p>Bus lines and times, from the municipality’s timetable.</p></div>
@@ -165,6 +213,18 @@
       <div><h3>How delay is measured</h3><p>Vehicles due between 07:30 and 08:30 count, after 15 minutes of warm-up. Delay is the time lost on the road plus any time held outside because the entry road is full. Every signal type faces exactly the same vehicles.</p></div>
       <div><h3>What is left out</h3><p>Motorcycles, trucks, taxis, parking, side streets, pedestrians crossing at the Boulevard and Elbasan Street, and every signal beyond these three junctions.</p></div>
     </div>
+    </details>
+  </div>
+</section>
+<section id="built">
+  <div class="wrap">
+    <h2>Built from the map up</h2>
+    <ol id="steps">
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><path pathLength="100" d="M6 52L42 44L78 36L112 8"/><path pathLength="100" d="M30 8L42 44L50 74"/><path pathLength="100" d="M70 74L78 36L66 12"/></svg><h3>The map</h3><p>Real streets, lanes and bus lanes from OpenStreetMap.</p></li>
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><path pathLength="100" d="M14 56q-8 0-8-8v-8q0-7 8-8l18-3 16-13q5-4 12-4h14q7 0 12 5l11 12 14 4q7 2 7 9v6q0 8-8 8z"/><path pathLength="100" d="M24 56a10 10 0 1 0 20 0a10 10 0 1 0-20 0"/><path pathLength="100" d="M78 56a10 10 0 1 0 20 0a10 10 0 1 0-20 0"/></svg><h3>The traffic</h3><p>Cars and real bus timetables, simulated in SUMO.</p></li>
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><path pathLength="100" d="M14 20L60 12L106 40M14 60L60 12M14 20L60 40L106 40M14 60L60 40M14 20L60 68L106 40M14 60L60 68"/><circle cx="14" cy="20" r="7"/><circle cx="14" cy="60" r="7"/><circle cx="60" cy="12" r="7"/><circle cx="60" cy="40" r="7"/><circle cx="60" cy="68" r="7"/><circle cx="106" cy="40" r="7"/></svg><h3>The AI</h3><p>A neural network written in NumPy, trained by trial and error.</p></li>
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><path pathLength="100" d="M22 42L48 66L100 14"/></svg><h3>The proof</h3><p>Every signal faced the same cars. Tests check the numbers on this page.</p></li>
+    </ol>
   </div>
 </section>
 </main>
@@ -179,6 +239,7 @@
 <script src="data/study.js"></script>
 <script src="data/teamwork.js"></script>
 <script src="data/game.js"></script>
+<script src="data/map.js"></script>
 <script src="data/views.js"></script>
 <script src="data/ride.js"></script>
 <script>platform.start();</script>

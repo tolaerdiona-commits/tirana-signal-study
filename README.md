@@ -60,10 +60,10 @@ To produce them again, see [Run it again](docs/reproduce.md).
 ## Demo platform
 
 Open `platform/index.html` in a browser. It works from the folder, without a server. It
-explains the three kinds of signal, compares recorded simulation runs behind a divider you
-can drag, and shows the results and their limits. It also has a small game where you run the
-lights. The game has its own invented traffic and is not part of the study. The 3D scenes are films made in advance, so nothing heavy runs
-on a phone. [`films/`](films/README.md) has the model and the script that made them.
+shows how the three kinds of signal work, compares recorded simulation runs behind a divider you
+can drag, and answers the main questions with moving charts. The full explanations open below
+them. It also has a small game where you run the lights, with its own invented traffic, which is
+not part of the study. The 3D scenes are films made in advance, so nothing heavy runs on a phone. [`films/`](films/README.md) has the model and the script that made them.
 
 After `compare.py`, run `python scripts/build_platform.py` to update the numbers and
 recordings. The sentences on the page are written by hand for the current results, so run

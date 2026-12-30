@@ -82,7 +82,7 @@ const platform = (() => {
     f.v.muted = true;
     f.v.play().catch((e) => { if (e.name === "NotAllowedError") { f.box.classList.add("off"); f.b.setAttribute("aria-label", "Play"); f.refused = true; } });
   }
-  function sync() { films.forEach(run); $("play").textContent = moving ? "Pause" : "Play"; if (moving) { wake(); wakers.forEach((f) => f()); } }
+  function sync() { films.forEach(run); $("play").textContent = moving ? "Pause" : "Play"; document.body.classList.toggle("paused", !moving); if (moving) { wake(); wakers.forEach((f) => f()); } }
   /* Video players shift colours slightly, so take the background colour from the film itself. */
   function blend(f) {
     if (f.done || f.box.dataset.film === "ridew") return;
@@ -479,25 +479,115 @@ const platform = (() => {
       out.lastChild.textContent = (kind === "unclear" ? "not clear" : `${Math.round(Math.abs(d.pct))}% ${kind === "worse" ? "more" : "less"}`) + (d.locked ? " †" : "");
     });
     box.style.setProperty("--zero", `${place(0)}%`);
-    $("diffnote").textContent = "Dots are averages, bars are 95% intervals. A hollow dot means the interval includes zero, so the runs show no clear difference. Long bars are cut at the edge. * Heavier than anything the AI trained on. † Some runs never finished.";
+    $("diffnote").textContent = "Hollow dot: no clear difference. * Heavier than anything the AI trained on. † Some runs never finished.";
     detail();
   }
   /* The chosen row in words, with a way to watch it. */
   function detail() {
     const x = pick.row, d = dif(pick.who, pick.versus, x, pick.what), a = sum(pick.versus, x), b = sum(pick.who, x), signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${secs(Math.abs(v))}`;
     [...$("diff").children].slice(1).forEach((e, n) => e.setAttribute("aria-pressed", LEVELS[n] === x));
-    $("detail").firstElementChild.replaceChildren(make("b", {}, `${pct(x)} traffic`), ` ${pick.what === "bus_delay_s" ? "Buses" : "Vehicles"} were delayed ${secs(a[pick.what])} s on average with ${WITH[pick.versus]} and ${secs(b[pick.what])} s with ${WITH[pick.who]}. The 95% interval of the difference runs from ${signed(d.lo)} to ${signed(d.hi)} s.`);
+    $("detail").firstElementChild.replaceChildren(make("b", {}, `${pct(x)} traffic`), ` ${secs(a[pick.what])} s with ${WITH[pick.versus]}, ${secs(b[pick.what])} s with ${WITH[pick.who]}.`, make("small", {}, `95% interval of the difference: ${signed(d.lo)} to ${signed(d.hi)} s`));
   }
   function buses() {
     const BUS = '<svg viewBox="0 0 104 40" aria-hidden="true"><path fill="#2459d6" d="M4 3h92q6 0 7 7l1 15v8H0V7q0-4 4-4z"/><path fill="#dfe8fb" d="M7 9h15v11H7zM26 9h15v11H26zM45 9h15v11H45zM64 9h15v11H64zM84 9h12l2 11H84z"/><circle cx="22" cy="33" r="7" fill="#15353f"/><circle cx="82" cy="33" r="7" fill="#15353f"/><circle cx="22" cy="33" r="2.6" fill="#fff"/><circle cx="82" cy="33" r="2.6" fill="#fff"/></svg>';
-    const list = [["fixed", "Ordinary timer"], ["actuated", "Road sensors"], ["rl_one_junction+bus", "AI at one junction, sensors at two, with bus priority"], ["fixed_tuned", "Tuned timer"], ["rl_corridor", "AI at all three junctions"]], top = Math.max(...list.map(([s]) => sum(s, 1).bus_delay_s));
-    $("race").replaceChildren(...list.map(([s, name]) => {
-      const v = sum(s, 1).bus_delay_s, run = make("div", { className: "run" });
-      run.innerHTML = `<div>${BUS}<b>${Math.round(v)} s</b></div>`;
-      run.style.setProperty("--v", (v / top).toFixed(4));
-      return make("div", { className: "lane" }, make("span", {}, name), run);
-    }));
+    const CAR = '<svg viewBox="0 0 104 40" aria-hidden="true"><path fill="#15353f" d="M10 33q-6 0-6-6v-6q0-5 6-6l14-2 12-9q4-3 9-3h18q5 0 9 4l9 9 13 3q6 1 6 7v3q0 6-6 6z"/><path fill="#dedfd9" d="M32 13l9-7h9v7zM54 6h9q3 0 5 2l5 5H54z"/><circle cx="25" cy="32" r="8" fill="#dedfd9"/><circle cx="77" cy="32" r="8" fill="#dedfd9"/><circle cx="25" cy="32" r="5" fill="#15353f"/><circle cx="77" cy="32" r="5" fill="#15353f"/></svg>';
+    const list = [["fixed", "Ordinary timer"], ["actuated", "Road sensors"], ["rl_one_junction+bus", "AI at one junction, sensors at two, with bus priority"], ["fixed_tuned", "Tuned timer"], ["rl_corridor", "AI at all three junctions"]];
+    const rows = list.map(([s, name]) => {
+      const run = make("div", { className: "run" });
+      run.innerHTML = `<div>${BUS}${CAR}<b></b></div>`;
+      return [s, run, make("div", { className: "lane" }, make("span", {}, name), run)];
+    });
+    const show = (m) => {
+      const top = Math.max(...list.map(([s]) => sum(s, 1)[m]));
+      $("race").classList.toggle("everyone", m === "all_delay_s");
+      for (const [s, run] of rows) { const v = sum(s, 1)[m]; run.style.setProperty("--v", (v / top).toFixed(4)); count(run.querySelector("b"), Math.round(v), " s"); }
+      only("ride", m);
+    };
+    $("race").replaceChildren(...rows.map((r) => r[2]));
+    choices($("riders").lastElementChild, "riders", [["bus_delay_s", "Buses"], ["all_delay_s", "Everyone"]], "bus_delay_s", show);
+    show("bus_delay_s");
     opens([...$("race").children]);
+  }
+  /* Of several short answers written in the page, show the one that fits. */
+  function only(kind, value) {
+    for (const e of document.querySelectorAll(`[data-${kind}]`)) e.hidden = e.dataset[kind] !== value;
+  }
+
+  /* ---------- three questions, answered by queues of cars ---------- */
+  function asked() {
+    const at = (s, x) => sum(s, x).all_delay_s, SETS = {
+      help: [[null, " s", [["Ordinary timer", at("fixed", 1)], ["AI at all three", at("rl_corridor", 1)], ["AI at one, sensors at two", at("rl_one_junction", 1)], ["Road sensors", at("actuated", 1)]]]],
+      tuning: [0.4, 1].map((x) => [`${pct(x)} traffic`, " s", [["Ordinary timer", at("fixed", x)], ["Tuned timer", at("fixed_tuned", x)], ["Road sensors", at("actuated", x)]]]),
+      goal: [[null, " ×", [["Road sensors’ score", 1], ["Most we allowed", 1.1], ["Three AIs, one goal", 1.68]]]],
+    };
+    const show = (q) => {
+      only("ask", q);
+      $("queues").className = SETS[q].length > 1 ? "pair" : "";
+      const lanes = [];
+      $("queues").replaceChildren(...SETS[q].map(([title, unit, list]) => {
+        const top = Math.max(...list.map((r) => r[1])), full = phone.matches ? 10 : SETS[q].length > 1 ? 11 : 22;
+        return make("div", {}, ...(title ? [make("h4", {}, title)] : []), ...list.map(([name, v], n) => {
+          const cars = Math.max(1, Math.round(v / top * full)), line = make("i"), e = make("div", { className: "queue" }, make("span", {}, name), make("div", {}, line), make("b", {}, unit === " ×" ? v.toFixed(2) + unit : secs(v) + unit));
+          line.style.cssText = `width:${cars / full * 100}%;background-size:${100 / cars}% auto;transition-delay:${n * 90}ms`;
+          lanes.push(e);
+          return e;
+        }));
+      }));
+      opens(lanes);
+    };
+    choices($("ask").lastElementChild, "ask", [["help", "Did the AI help?"], ["tuning", "Was it just tuning?"], ["goal", "Can AIs share a goal?"]], "help", show);
+    show("help");
+  }
+
+  /* ---------- what the AI added to the sensors, by traffic level ---------- */
+  function columns() {
+    let view = "all", level = 0.8;
+    const bars = store.teamwork.map((r) => {
+      const e = make("button", { type: "button", className: "column" }, make("div", {}, make("i"), make("b")), make("span", {}, pct(r.x)));
+      e.onclick = () => { level = r.x; show(); };
+      return [r, e];
+    });
+    const trio = [["fixed", "Ordinary timer"], ["from", "Sensors alone"], ["to", "Sensors and AI"]].map(([k, n]) => [k, make("div", {}, make("span", {}, n), make("b"))]);
+    $("columns").append(...bars.map((b) => b[1])); $("trio").append(...trio.map((x) => x[1]));
+    const show = () => {
+      only("view", view); $("columns").dataset.view = view;
+      for (const [r, e] of bars) {
+        const w = r.ways[view], label = e.firstChild.lastChild, alone = !r.ai.acts, clear = w.lo > 0 || w.hi < 0;
+        e.className = `column${alone ? " alone" : w.pct > 0 ? " up" : ""}${clear || alone ? "" : " hollow"}`;
+        e.setAttribute("aria-pressed", r.x === level);
+        e.setAttribute("aria-label", `${pct(r.x)} traffic: ${alone ? "sensors alone" : `${Math.abs(w.pct)}% ${w.pct > 0 ? "more" : "less"} delay${clear ? "" : ", not clear"}`}`);
+        e.style.setProperty("--h", alone ? 0 : Math.abs(w.pct) / (view === "north" ? 30 : 7.5));
+        label.textContent = alone ? "–" : `${w.pct > 0 ? "+" : "−"}${Math.abs(Math.round(w.pct)) || "0"}%`;
+      }
+      const r = store.teamwork.find((x) => x.x === level), w = r.ways[view];
+      for (const [k, e] of trio) {
+        e.hidden = k === "fixed" && view === "north";
+        const v = k === "fixed" ? r.fixed[view] : w[k];
+        if (v !== undefined) count(e.lastChild, v, k === "fixed" ? r.fixed.locked ? " s†" : " s" : r[k === "to" ? "ai" : "actuated"].locked ? " s†" : " s");
+      }
+    };
+    choices($("view").lastElementChild, "view", [["all", "Everyone"], ["bus", "Buses"], ["north", "Boulevard, from the north"]], view, (v) => { view = v; show(); });
+    show();
+    opens([$("columns")]);
+  }
+
+  /* ---------- the map of what is known and what is guessed ---------- */
+  function sources() {
+    const { bounds: [W, H], roads, junctions } = store.map, NS = "http://www.w3.org/2000/svg";
+    const el = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); if (text) e.textContent = text; return e; };
+    const svg = el("svg", { viewBox: `-60 -70 ${W + 120} ${H + 140}` }), names = [];
+    for (const r of [...roads].sort((a, b) => !!a.name - !!b.name)) {
+      const pts = []; for (let i = 0; i < r.p.length; i += 2) pts.push(`${r.p[i]},${H - r.p[i + 1]}`);
+      const kind = r.name ? r.published ? "published" : "guess" : "road";
+      svg.append(el("polyline", { points: pts.join(" "), class: kind, ...(kind === "guess" ? {} : { pathLength: 100 }) }));
+      if (r.bus) svg.append(el("polyline", { points: pts.join(" "), class: "bus", pathLength: 100 }));
+      if (r.name) { const x = r.p[0], y = H - r.p[1], end = /south|Bush|Zhan/.test(r.name); names.push(el("text", { x: x < 50 ? -58 : r.name.startsWith("Zhan") ? x + 60 : x, y: y < H / 2 ? y - 24 : y + 44, class: kind, "text-anchor": end ? "end" : x < W * 0.3 ? "start" : "middle" }, r.name)); }
+    }
+    for (const j of junctions) svg.append(el("circle", { cx: j.at[0], cy: H - j.at[1], r: 17, class: j.published ? "published" : "guess" }));
+    svg.append(...names); $("map").append(svg);
+    const show = (v) => { $("map").dataset.on = v; only("show", v); };
+    choices($("show").lastElementChild, "show", [["guess", "Guessed"], ["published", "Published"], ["real", "Real"]], "guess", show);
+    show("guess"); opens([$("map")]);
   }
 
   const cell = (s, x) => { const r = sum(s, x); return Math.round(r[pick.table]).toLocaleString("en") + (r.out ? "*" : "") + (r.locked ? "†" : ""); };
@@ -536,10 +626,13 @@ const platform = (() => {
       numbers(); $("compare").scrollIntoView();
     };
     results();
-    opens([$("known")]);
+    asked(); columns(); sources();
+    const minis = new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle("on", e.isIntersecting); });
+    document.querySelectorAll(".mini").forEach((e) => minis.observe(e));
+    opens(document.querySelectorAll("main h2, #steps li"));
     document.querySelectorAll(".film").forEach(film);
     sync();
   }
 
-  return { start, study: (d) => { store.study = d; }, teamwork: (d) => { store.teamwork = d; }, views: (d) => { store.views = d; }, ride: (d) => { store.ride = d; }, game: (d) => { store.game = d; }, replay: (d) => { replays[d.name] = d; wake(); }, state: { pick, clock, films } };
+  return { start, study: (d) => { store.study = d; }, teamwork: (d) => { store.teamwork = d; }, map: (d) => { store.map = d; }, views: (d) => { store.views = d; }, ride: (d) => { store.ride = d; }, game: (d) => { store.game = d; }, replay: (d) => { replays[d.name] = d; wake(); }, state: { pick, clock, films } };
 })();
