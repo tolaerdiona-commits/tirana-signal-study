@@ -1,10 +1,11 @@
-"""Build the data files the demo platform reads.
+"""Build the data files the demo page reads, and the ones its films are made from.
 
-Usage: python scripts/build_platform.py [--no-replays] [--notice "..."]
+Usage: python scripts/build_platform.py [--no-replays]
 
-Writes platform/data/: the map, every run in results/, the input table from the README,
-and one recording of simulated vehicles per strategy and traffic level. The platform only
-shows what is in these files, so a strategy without runs appears as "no results yet".
+Writes platform/data/study.js (averages and differences from results/) and one recording of
+simulated vehicles per strategy and traffic level. Writes films/data/ (the map and the
+buildings) for films/shoot.cjs. The wording on the page is written by hand:
+tests/test_platform.py fails when a number in it no longer matches results/.
 """
 import argparse
 import csv
@@ -19,16 +20,20 @@ from pathlib import Path
 import sumolib
 
 import record
-from common import NET, RL_TRAINING_LEVELS, ROOT, START_CLOCK
+import report
+from common import NET, ROOT
 
 OUT = ROOT / "platform" / "data"
+FILMS = ROOT / "films" / "data"
 RAW = ROOT / "data" / "raw" / "osm_area_2026-12-23.osm.xml.gz"
 RESULTS = ROOT / "results"
 
 JUNCTIONS = {"J1_boulevard": "Boulevard", "J2_church": "Church bridge",
              "J3_elbasan": "Elbasan Street"}
-METRICS = ["cars", "car_delay_s", "car_travel_time_s", "buses", "bus_delay_s",
-           "mean_queued_veh", "unfinished"]
+METRICS = ["all_delay_s", "bus_delay_s", "car_delay_s", "mean_queued_veh"]
+COMPARED = ["all_delay_s", "bus_delay_s"]
+STOREY = 3.1            # metres per storey, for drawing: ASSUMPTION
+UNKNOWN_HEIGHT = 6.5    # metres drawn when the map gives neither height nor storeys: ASSUMPTION
 
 
 def save(path, call, data):
@@ -86,40 +91,86 @@ def network_map(net):
             **surroundings(net)}
 
 
-def number(text):
-    value = float(text)
-    return int(value) if value.is_integer() else value
+def city(net):
+    """Building outlines with heights, and trees, for the 3D model in the films."""
+    with gzip.open(RAW) as f:
+        root = ET.parse(f).getroot()
+    x0, y0, x1, y1 = net.getBoundary()
+    pad = 260
+    at, trees, buildings = {}, [], []
+
+    def near(x, y):
+        return x0 - pad < x < x1 + pad and y0 - pad < y < y1 + pad
+
+    for n in root.iter("node"):
+        x, y = at[n.get("id")] = net.convertLonLat2XY(float(n.get("lon")), float(n.get("lat")))
+        if near(x, y) and any((t.get("k"), t.get("v")) == ("natural", "tree") for t in n.iter("tag")):
+            trees += flat([(x, y)])
+    for way in root.iter("way"):
+        tags = {t.get("k"): t.get("v") for t in way.iter("tag")}
+        pts = [at[n.get("ref")] for n in way.iter("nd") if n.get("ref") in at]
+        if "building" in tags and len(pts) >= 4 and any(near(*p) for p in pts):
+            buildings.append({"h": height(tags), "p": flat(pts)})
+    return {"buildings": buildings, "trees": trees}
 
 
-def read_runs():
-    """All runs, one per row. `guess_factor` other than 1 is the sensitivity check."""
-    runs = []
-    for path in sorted(RESULTS.glob("runs*.csv")):
-        with open(path, encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                if float(row.get("guess_factor") or 1) != 1:
-                    continue
-                runs.append({"strategy": row["strategy"],
-                             "bus_priority": int(row["bus_priority"]),
-                             "inputs": row.get("inputs") or "provisional",
-                             "scale": float(row["scale"]),
-                             **{k: number(row[k]) for k in ["seed", *METRICS]}})
-    keys = [(r["strategy"], r["bus_priority"], r["scale"], r["seed"]) for r in runs]
-    if len(set(keys)) != len(keys):
-        raise SystemExit("the same strategy, level and seed appears twice in results/")
-    return runs
+def height(tags):
+    for key, metres in (("height", 1), ("building:levels", STOREY)):
+        found = re.match(r"[\d.]+", tags.get(key, ""))
+        if found and float(found.group()) > 0:
+            return round(float(found.group()) * metres, 1)
+    return UNKNOWN_HEIGHT
 
 
-def input_table():
-    """The README table of real and estimated inputs, so both always say the same."""
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
-    section = re.search(r"^## What is real and what is estimated\n(.*?)^## ", text,
-                        re.S | re.M)
-    if not section:
-        raise SystemExit("README.md has no 'What is real and what is estimated' section")
-    lines = [ln for ln in section.group(1).splitlines() if ln.startswith("|")]
-    clean = [[re.sub(r"[`*]", "", c).strip() for c in ln.strip("|").split("|")] for ln in lines]
-    return clean[2:]
+def read(name):
+    """Rows of a results file. `guess_factor` other than 1 is the sensitivity check."""
+    with open(RESULTS / name, encoding="utf-8") as f:
+        return [r for r in csv.DictReader(f) if float(r.get("guess_factor") or 1) == 1]
+
+
+def label(row):
+    return row["strategy"] + ("+bus" if row["bus_priority"] == "1" else "")
+
+
+def study():
+    """Averages, and paired differences from the ordinary timer and from the road sensors."""
+    summary = [{"s": label(r), "x": float(r["scale"]), "n": int(r["runs"]),
+                "out": int(r["outside_training"]), "locked": int(r["locked_runs"]),
+                **{m: float(r[m]) for m in METRICS}} for r in read("summary.csv")]
+    diff = [{"s": label(r), "v": "actuated", "x": float(r["scale"]), "m": r["metric"],
+             "d": float(r["difference_s"]), "lo": float(r["low_s"]), "hi": float(r["high_s"]),
+             "pct": float(r["difference_pct"]), "out": int(r["outside_training"]),
+             "locked": int(r["locked_runs"])} for r in read("differences.csv")
+            if r["compared_with"] == "actuated" and r["strategy"] != "actuated"
+            and r["metric"] in COMPARED and r["bus_priority"] == r["compared_bus_priority"]]
+    return {"summary": summary, "diff": diff + against_timer()}
+
+
+def against_timer():
+    """Every other strategy against the untuned timer, by the method of report.py. The
+    untuned timer has no bus priority, so strategies with it are compared with it as it is."""
+    runs = {}
+    for r in read("runs.csv"):
+        runs.setdefault((float(r["scale"]), label(r)), {})[r["seed"]] = r
+    diff = []
+    for (scale, s), a in sorted(runs.items()):
+        if s == "fixed":
+            continue
+        b = runs[scale, "fixed"]
+        for m in COMPARED:
+            d, low, high = report.interval([float(a[k][m]) - float(b[k][m]) for k in a])
+            base = sum(float(r[m]) for r in b.values()) / len(b)
+            diff.append({"s": s, "v": "fixed", "x": scale, "m": m, "d": d, "lo": low, "hi": high,
+                         "pct": round(100 * d / base, 1),
+                         "out": int(any(r["outside_training"] == "1" for r in a.values())),
+                         "locked": report.locked(a, b)})
+    return diff
+
+
+def cases():
+    """Every strategy, bus priority and level that has results."""
+    return sorted({(r["strategy"], int(r["bus_priority"]), float(r["scale"]))
+                   for r in read("summary.csv")})
 
 
 def record_case(case):
@@ -131,26 +182,22 @@ def record_case(case):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--no-replays", action="store_true", help="keep the recordings as they are")
-    p.add_argument("--notice", default="", help="extra warning for the top of the page")
     a = p.parse_args()
     (OUT / "replay").mkdir(parents=True, exist_ok=True)
+    FILMS.mkdir(parents=True, exist_ok=True)
+    save(OUT / "study.js", "platform.study", study())
     net = sumolib.net.readNet(str(NET), withPrograms=True)
-    runs = read_runs()
-    save(OUT / "map.js", "platform.map", network_map(net))
-
-    cases = sorted({(r["strategy"], r["bus_priority"], r["scale"]) for r in runs})
-    if not a.no_replays:
-        for old in (OUT / "replay").glob("*.js"):
-            old.unlink()
-
-        with ProcessPoolExecutor(4) as pool:
-            for case, data in zip(cases, pool.map(record_case, cases)):
-                name = record.name(*case)
-                save(OUT / "replay" / f"{name}.js", "platform.replay", {"name": name, **data})
-    save(OUT / "results.js", "platform.results",
-         {"runs": runs, "inputs": input_table(), "start_clock": START_CLOCK,
-          "rl_training_levels": RL_TRAINING_LEVELS, "notice": a.notice,
-          "replays": sorted(f.stem for f in (OUT / "replay").glob("*.js"))})
+    save(FILMS / "map.js", "platform.map", network_map(net))
+    save(FILMS / "city.js", "platform.city", city(net))
+    if a.no_replays:
+        return
+    for old in (OUT / "replay").glob("*.js"):
+        old.unlink()
+    todo = cases()
+    with ProcessPoolExecutor(4) as pool:
+        for case, data in zip(todo, pool.map(record_case, todo)):
+            name = record.name(*case)
+            save(OUT / "replay" / f"{name}.js", "platform.replay", {"name": name, **data})
 
 
 if __name__ == "__main__":
