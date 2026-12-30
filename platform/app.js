@@ -5,7 +5,7 @@ const platform = (() => {
   const still = matchMedia("(prefers-reduced-motion: reduce)"), phone = matchMedia("(max-width: 760px)");   // same width as in style.css
   const NAMES = {
     actuated: "Road sensors", "actuated+bus": "Sensors, bus priority", fixed_tuned: "Tuned timer", fixed: "Ordinary timer",
-    rl_one_junction: "AI at one, sensors at two", "rl_one_junction+bus": "AI and sensors, bus priority", rl_corridor: "AI at all three",
+    rl_one_junction: "AI at one, sensors at two", "rl_one_junction+bus": "AI at one, bus priority", rl_corridor: "AI at all three",
   };
   const PLACES = { J1_boulevard: ["Boulevard", "j1"], J2_church: ["Church bridge", "j2"], J3_elbasan: ["Elbasan St", "j3"] };
   const LEVELS = [0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.4];
@@ -203,7 +203,7 @@ const platform = (() => {
       return e;
     });
     $("flip").replaceChildren(...flips);
-    const name = { actuated: "road sensors", "actuated+bus": "sensors and bus priority", fixed_tuned: "the tuned timer", rl_corridor: "AI at all three" }[pick.b] || "AI and sensors", at = `At ${pct(pick.level)} traffic`;
+    const name = { actuated: "road sensors", "actuated+bus": "sensors and bus priority", fixed_tuned: "the tuned timer", rl_corridor: "AI at all three" }[pick.b] || "AI at one junction", at = `At ${pct(pick.level)} traffic`;
     let text;
     if (Math.abs(gap) < 0.05) text = `${at} there is no difference.`;
     else if (d && verdictOf(d) === "unclear") text = `${at} there is no clear difference in average delay.`;
@@ -218,7 +218,7 @@ const platform = (() => {
     /* The timer against everything, then the sensors against what they can be fairly compared with. */
     const pairs = { fixed: ["actuated", "rl_one_junction", "rl_corridor", "fixed_tuned", "actuated+bus", "rl_one_junction+bus"], actuated: ["rl_one_junction", "rl_corridor"] };
     s.append(...Object.entries(pairs).map(([a, list]) => make("optgroup", { label: `${NAMES[a]} against` },
-      ...list.map((b) => make("option", { value: `${a} ${b}`, textContent: `${a === "fixed" ? "Timer" : "Sensors"} / ${b === "rl_one_junction" ? "AI and sensors" : NAMES[b]}`, selected: a === pick.a && b === pick.b })))));
+      ...list.map((b) => make("option", { value: `${a} ${b}`, textContent: `${a === "fixed" ? "Timer" : "Sensors"} / ${b === "rl_one_junction" ? "AI at one junction" : NAMES[b]}`, selected: a === pick.a && b === pick.b })))));
     s.onchange = () => { [pick.a, pick.b] = s.value.split(" "); pick.show = "B"; numbers(); };
     choices($("places").lastElementChild, "place", Object.entries(PLACES).map(([k, [n]]) => [k, n]), pick.place, (v) => { pick.place = v; numbers(); });
     choices($("levels").lastElementChild, "level", LEVELS.map((x) => [x, pct(x)]), pick.level, (v) => { pick.level = v; numbers(); });
@@ -282,6 +282,14 @@ const platform = (() => {
     $("table").replaceChildren(make("thead", {}, make("tr", {}, ...["Signals", ...LEVELS.map(pct)].map((t) => make("th", { scope: "col" }, t)))),
       make("tbody", {}, ...Object.keys(NAMES).map((s) => make("tr", {}, make("th", { scope: "row" }, NAMES[s]), ...LEVELS.map((x) => make("td", {}, cell(s, x)))))));
   }
+  function together() {
+    const head = ["Traffic", "Ordinary timer", "Sensors", "Sensors and AI", "What the AI changed"];
+    const number = (r) => secs(r.all) + (r.locked ? "†" : "");
+    const change = (r) => !r.ai.acts ? "Left to sensors" : r.lo <= 0 && r.hi >= 0 ? "Not clear" : `${r.d > 0 ? "+" : "−"}${secs(Math.abs(r.d))} s`;
+    $("team").replaceChildren(make("thead", {}, make("tr", {}, ...head.map((t) => make("th", { scope: "col" }, t)))),
+      make("tbody", {}, ...store.teamwork.map((r) => make("tr", {}, make("th", { scope: "row" }, pct(r.x)), ...["fixed", "actuated", "ai"].map((k) => make("td", {}, number(r[k]))),
+        make("td", { className: r.ai.acts && r.lo > 0 ? "worse" : r.ai.acts && r.hi < 0 ? "better" : "" }, change(r))))));
+  }
   async function copy() {
     const b = $("copy"), cols = Object.keys(store.study.summary[0]);
     try { await navigator.clipboard.writeText([cols.join(","), ...store.study.summary.map((r) => cols.map((c) => r[c]).join(","))].join("\n")); b.textContent = "Copied"; } catch { b.textContent = "Could not copy"; }
@@ -289,8 +297,8 @@ const platform = (() => {
   }
 
   function start() {
-    tool(); buses(); table(); ride();
-    const versions = [["actuated", "Sensors"], ["rl_one_junction", "AI and sensors"], ["rl_corridor", "AI at all three"], ["fixed_tuned", "Tuned timer"]], bases = [["fixed", "Ordinary timer"], ["actuated", "Sensors"]], measures = [["all_delay_s", "All vehicles"], ["bus_delay_s", "Buses only"]];
+    tool(); together(); buses(); table(); ride();
+    const versions = [["actuated", "Sensors"], ["rl_one_junction", "AI at one"], ["rl_corridor", "AI at all three"], ["fixed_tuned", "Tuned timer"]], bases = [["fixed", "Ordinary timer"], ["actuated", "Sensors"]], measures = [["all_delay_s", "All vehicles"], ["bus_delay_s", "Buses only"]];
     /* Sensors and the tuned timer are only compared with the ordinary timer. */
     const set = (id, value) => { pick[id] = value; $(`${id}-${value}`).checked = true; };
     const onlyTimer = () => pick.who === "actuated" || pick.who === "fixed_tuned";
@@ -305,5 +313,5 @@ const platform = (() => {
     sync();
   }
 
-  return { start, study: (d) => { store.study = d; }, views: (d) => { store.views = d; }, ride: (d) => { store.ride = d; }, replay: (d) => { replays[d.name] = d; wake(); }, state: { pick, clock, films } };
+  return { start, study: (d) => { store.study = d; }, teamwork: (d) => { store.teamwork = d; }, views: (d) => { store.views = d; }, ride: (d) => { store.ride = d; }, replay: (d) => { replays[d.name] = d; wake(); }, state: { pick, clock, films } };
 })();

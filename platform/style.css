@@ -122,6 +122,16 @@ details .small{margin:18px 0 0;color:var(--mist)}
 
 #results .two p+p{margin-top:12px}
 
+/* AI and sensors together */
+#together{background:var(--paper)}
+#together h2{max-width:16ch}
+#team{min-width:0;margin:40px 0 18px;font-size:19px;font-variant-numeric:tabular-nums;border-top:3px solid var(--ink)}
+#team th,#team td{padding:13px 10px;border-color:#15353f33;white-space:normal}
+#team th:first-child{background:none;padding-left:0;font-weight:800}
+#team thead th{color:var(--ink);font-size:16px;vertical-align:bottom}#team tr>:last-child{padding-right:0}
+#team td:nth-child(4){font-weight:800}#team td:last-child{padding-right:0}
+#team .better{font-weight:800}#team .worse{font-weight:800;color:var(--red)}
+
 /* buses */
 #buses{background:var(--stone)}
 #buses h2{max-width:14ch}
@@ -159,6 +169,7 @@ footer{background:var(--ink);color:#fff}footer .two{margin:0 auto;padding-block:
   body{font-size:17px;line-height:1.45}
   h1{font-size:clamp(38px,11.6vw,60px)}h2{font-size:clamp(36px,10.6vw,56px)}
   .two{grid-template-columns:1fr}
+  #team{font-size:16px}#team th,#team td{padding:11px 5px}#team thead th{font-size:13.5px;line-height:1.2}
   nav{padding-block:8px;font-size:16px}nav span a:first-child,nav span a:last-child{display:none}nav span{gap:18px}nav b{font-size:17px}
   #hero{display:block}#hero .words{padding:18px var(--gut) 0}
   #hero .words p{margin-top:16px;font-size:18px;max-width:none}
@@ -199,7 +210,7 @@ footer{background:var(--ink);color:#fff}footer .two{margin:0 auto;padding-block:
   #known{grid-template-columns:1fr}#known>div:nth-child(n){transform-origin:50% 0}
   #known.closed>div:nth-child(n){transform:rotateX(-40deg)}
 }
-@media(max-width:350px){nav b{font-size:15px}nav{font-size:15px}#places span{padding:0 4px;font-size:14px}#places .set{gap:4px}}
+@media(max-width:350px){#team{font-size:14px}#team th,#team td{padding:10px 3px}#team thead th{font-size:12px}nav b{font-size:15px}nav{font-size:15px}#places span{padding:0 4px;font-size:14px}#places .set{gap:4px}}
 /* phones held sideways */
 @media(max-height:500px) and (min-width:761px){#hero .words{padding-top:8px}h1{font-size:40px}#ride video{height:84vh;min-height:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before{transition:none!important}}
