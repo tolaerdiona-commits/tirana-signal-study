@@ -6,8 +6,9 @@ written before this test was run.
 
 ## In short
 
-1. **Against ordinary (untuned) timers, sensors plus AI cut average delay by 21 to 37%** at levels
-   0.4 to 1.2. Nearly all of that comes from the sensors.
+1. **Against ordinary (untuned) timers, sensors plus AI cut average delay by 21 to 31%** at levels
+   0.4 to 1.0. Nearly all of that comes from the sensors. The table below shows a larger cut at 1.0,
+   36.6%, because one of the 30 ordinary-timer runs jammed. Without that seed it is 26.2%.
 2. **Against tuned sensors alone, the AI adds about 1%** at 0.6 and 0.8. At 0.5, 0.7, 1.0 and 1.2
    there is no clear difference. At 0.4 it leaves the lights to the sensors.
 3. **At 1.0, buses wait 24 s less than with sensors alone** (125 s against 149 s), with no clear
@@ -48,6 +49,10 @@ its score on separate validation seeds.
 Locked runs out of 30: ordinary timers 1 at 1.0 and 1 at 1.2. Tuned timers 1 at 1.2 and 1 at 1.4.
 Sensors 2 at 1.2. Sensors + AI 1 at 1.2 and 8 at 1.4. A locked run makes an average far larger, which is why
 1.2 looks like a big gain but is not a clear one.
+
+The ordinary-timer run that locked at 1.0 is seed 11: 4,937 s average delay and 3,513 vehicles
+unfinished. It is the only ordinary-timer run that locked at levels 0.4 to 1.0. Leaving seed 11 out for both
+strategies, the averages at 1.0 are 824.0 s for ordinary timers and 608.1 s for sensors + AI. The table keeps every run.
 
 ## All four training runs, and the control
 
