@@ -52,3 +52,14 @@ Seeds 1 to 30 are not used, because version 1's results on them are known.
 - Compared with ordinary timers, tuned timers, sensors, and version 1 (AI run 1), on the same traffic.
 - "Better" means that the 95% interval of the seed-by-seed difference in average delay is below zero.
 - Bus delay and locked runs are reported next to it.
+
+## Notes
+
+1. 2026-12-30: **looking ahead was dropped.** With two imagined futures per choice, on practice seed
+   301, average delay was 3% worse than the sensors at 0.6, 28% worse at 0.7 and 16% worse at 0.8. At 1.0 the
+   test was stopped before it finished. One choice changes little, while two possible futures differ a
+   lot, so it overruled the sensors about 300 times a run, mostly by chance. The gains in "What is new", point 1, came
+   mostly from knowing the future. The networks average over many thousands of lessons instead.
+2. 2026-12-30, before training: **version 2 is not used above level 1.0.** Version 1 jammed at 1.4, the
+   sensors themselves sometimes jam at 1.2, and jammed runs spoil the measured queue costs there (that fit
+   explained nothing at 1.2). So the sensors run 1.2 and 1.4 alone.

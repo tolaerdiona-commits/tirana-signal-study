@@ -22,6 +22,7 @@ import teamwork
 from common import DEMAND_LEVELS, ROOT
 from train_teamwork import MEMBERS, OLDER, fit_one, play_all
 
+LEVELS = [x for x in DEMAND_LEVELS if x <= 1.0]     # above that the sensors run alone
 MARGIN = 0.1        # how sure the networks must be while they collect lessons
 
 
@@ -57,7 +58,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--run", type=int, required=True)
     p.add_argument("--rounds", type=int, default=2)
-    p.add_argument("--runs-per-level", type=int, default=12)
+    p.add_argument("--runs-per-level", type=int, default=16)
     p.add_argument("--workers", type=int, default=os.cpu_count())
     a = p.parse_args()
     if not fast.FAST:
@@ -70,7 +71,7 @@ def main():
         for k in range(1, a.rounds + 1):
             jobs = [(x, 100_000_000 * a.run + 10_000 * k + 100 * n + i, brain,
                      work / f"round{k}_{x}_{i}.pickle")
-                    for n, x in enumerate(DEMAND_LEVELS) for i in range(a.runs_per_level)]
+                    for n, x in enumerate(LEVELS) for i in range(a.runs_per_level)]
             rounds.append([(j[0], j[1], rows) for j, (rows, _) in
                            zip(jobs, play_all(pool, collect, jobs))])
             group, explained, count = fit(pool, rounds, 1000 * a.run + k)

@@ -26,7 +26,7 @@ import traci
 
 import make_demand
 import simulate
-from common import DEMAND_END, DEMAND_LEVELS, ENTRIES, NET, ROOT
+from common import DEMAND_END, ENTRIES, NET, ROOT
 from compare import plan_for
 from rl import weights as entry_weights
 from signals import STAGES
@@ -64,7 +64,7 @@ class Watcher:
         self.bus = [ways.index(b["from_way"]) for b in make_demand.read("buses.csv")]
         self.cost, self.over = cost_table(scale)
         self.inside, self.waiting = np.zeros(ROADS), np.zeros(ROADS)
-        self.seconds, self.left = [], []        # weighted vehicles now; worth of what is left
+        self.seconds, self.left = [], []        # weighted vehicles now; what may be left behind
         self.pipe, self.born = None, 0
 
     def entry(self, vehicle):
@@ -79,22 +79,25 @@ class Watcher:
         self.waiting = np.array([len(traci.edge.getPendingVehicles(e)) for e in self.edges])
         everyone = self.inside + self.waiting
         self.seconds.append(float(everyone @ self.weights))
-        remaining = max(0, self.over - len(self.seconds))
-        self.left.append(float((self.cost[0] * everyone + self.cost[1] * self.waiting)
-                               @ self.weights) * remaining)
+        self.left.append(np.r_[everyone, self.waiting])
         if self.pipe and len(self.seconds) - self.born >= AHEAD:
             self.report()
 
-    @staticmethod
-    def worth(seconds, left):
-        return sum(seconds) + sum(left[-TAIL:]) / TAIL
+    def outcome(self, at):
+        """[weighted vehicle-seconds in the next `AHEAD` seconds, vehicles by entry road at the end
+        of them, those of them waiting outside]. Seconds after the end of the run count as empty."""
+        soon = sum(self.seconds[at:at + AHEAD])
+        end = self.left[at + AHEAD - TAIL:at + AHEAD]
+        return np.r_[soon, sum(end) / TAIL if end else np.zeros(2 * ROADS)]
+
+    def worth(self, outcome, at):
+        """One number, in weighted vehicle-seconds until the end of the peak."""
+        remaining = max(0, self.over - at - AHEAD)
+        return outcome[0] + (self.cost * outcome[1:].reshape(2, -1) @ self.weights).sum() * remaining
 
     def report(self):
         """Only in a copy: send what this choice cost, and stop."""
-        gone = AHEAD - (len(self.seconds) - self.born)      # all vehicles arrived before the end
-        rest = [0.0] * gone
-        cost = self.worth(self.seconds[self.born:] + rest, self.left[self.born:] + rest)
-        os.write(self.pipe, np.float64(cost).tobytes())
+        os.write(self.pipe, self.outcome(self.born).tobytes())
         os._exit(0)
 
     def copy(self):
@@ -119,9 +122,9 @@ class Watcher:
         with os.fdopen(out, "rb") as f:
             data = f.read()
         os.wait()
-        if len(data) != 8:
+        if len(data) != 8 * (1 + 2 * ROADS):
             raise RuntimeError("a copy of the simulation failed")
-        return float(np.frombuffer(data)[0])
+        return np.frombuffer(data)
 
     def probe(self, junction, quiet, rule, done):
         return done
@@ -185,14 +188,13 @@ class Lessons(Watcher):
         return done
 
     def learn(self, brain):
-        """[(seen, sensor rule, vehicle-seconds saved by ending the green now)]"""
+        """[(seen, sensor rule, vehicle-seconds saved by ending the green now, second, what ending
+        now saved as in `outcome`)] and the score of the run"""
         result, _ = self.play(brain)
-        rest = [0.0] * AHEAD
-        seconds, left = self.seconds + rest, self.left + rest
         rows = []
         for at, seen, rule, done, other in self.found:
-            mine = self.worth(seconds[at:at + AHEAD], left[at:at + AHEAD])
-            rows.append((seen.astype(np.float32), rule, other - mine if done else mine - other))
+            saved = (other - self.outcome(at)) * (1 if done else -1)
+            rows.append((seen.astype(np.float32), rule, self.worth(saved, at), at, saved))
         return rows, simulate.score(result, 0)
 
 
@@ -203,7 +205,6 @@ class Planner(Watcher):
         super().__init__(scale, seed)
         self.group, self.begin, self.futures, self.sure = group, start, futures, sure
         self.every, self.asked, self.overruled = every, 0, 0
-        self.unit = 1.0
         self.shares = {}
         for edges, flow in self.flows:
             for i, e in enumerate(edges):
@@ -265,7 +266,7 @@ class Planner(Watcher):
         if self.pipe or not self.group or (not rule and junction.elapsed % self.every):
             return rule
         hint = junction.brain.gain(self.group - 1, junction.inputs(quiet, rule, "ai"))
-        if (-hint if rule else hint) < self.begin:
+        if (-hint if rule else hint) <= self.begin:
             return rule
         self.asked += 1
         saved = []
@@ -278,7 +279,7 @@ class Planner(Watcher):
                     self.imagine(seed)
                     return choice
                 outs.append(out)
-            keep, change = [self.answer(o) for o in outs]
+            keep, change = [self.worth(self.answer(o), len(self.seconds)) for o in outs]
             saved.append(keep - change)
         if np.mean(saved) > self.sure:
             self.overruled += 1
