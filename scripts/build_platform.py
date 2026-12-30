@@ -171,17 +171,17 @@ def against_timer():
 
 
 def teamwork():
-    """The AI that works with the sensors, by level. Its test used 30 seeds, so these averages
-    are kept apart from the ten-seed ones in study()."""
-    folder = RESULTS / "sensors_ai"
+    """Version 2 of the AI that works with the sensors, by level. Its test used 30 other seeds,
+    so these averages are kept apart from the ten-seed ones in study()."""
+    folder = RESULTS / "sensors_ai_v2"
     with open(folder / "summary.csv", encoding="utf-8") as f:
         summary = list(csv.DictReader(f))
     with open(folder / "differences.csv", encoding="utf-8") as f:
         gaps = {r["scale"]: r for r in csv.DictReader(f)
-                if r["headline"] == "1" and r["minus"] == "actuated"}
+                if r["strategy"] == "ai_v2" and r["minus"] == "actuated"}
     levels = {}
     for r in summary:
-        name = "ai" if r["headline"] == "1" else r["strategy"]
+        name = "ai" if r["strategy"] == "ai_v2" else r["strategy"]
         if name in ("fixed", "actuated", "ai"):
             levels.setdefault(r["scale"], {})[name] = {
                 "all": float(r["all_delay_s"]), "bus": float(r["bus_delay_s"]),

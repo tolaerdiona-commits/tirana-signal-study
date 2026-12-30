@@ -128,15 +128,15 @@
 
 <section id="together">
   <div class="wrap">
-    <h2>AI and sensors together: a small gain</h2>
-    <p class="lead">Here the sensors run the lights at all three junctions. The AI watches all the roads and steps in only when it expects their choice to cost time, for at most about one green in ten.</p>
+    <h2>Up to 80% traffic, AI and sensors together beat sensors alone</h2>
+    <p class="lead">Here the sensors run the lights at all three junctions. The AI watches all the roads and may only end a green early or hold it a little longer. It stepped in on about one green in four in light traffic and one in 26 at full traffic. Above that, the sensors run alone.</p>
     <table id="team"></table>
     <p class="small">Average delay in seconds, over thirty simulated rush hours instead of ten, so the averages differ from those above. † Some of the thirty runs never finished, so the real average is higher.</p>
     <div class="two">
-      <div><h3>Better than the ordinary timer</h3><p>Together they cut delay by 21 to 31% at every level up to full traffic. Nearly all of that comes from the sensors. This leaves out one ordinary-timer run that jammed at full traffic. With it, the cut at that level would be 37% instead of 26%.</p></div>
-      <div><h3>What the AI added</h3><p>It saved about 1% at 60% and 80% traffic. At full traffic it made no clear difference on average, but buses waited 125 seconds instead of 149.</p></div>
-      <div><h3>Where it went wrong</h3><p>At 140% traffic it made things worse. Traffic locked up in 8 of 30 runs with the AI and in none with sensors alone.</p></div>
-      <div><h3>Sensors can jam too</h3><p>At 120% traffic they locked up in 2 of 30 runs, and the AI in 1. A few jams move the average a lot, so at that level neither the sensors’ gain over the timer nor the AI’s over the sensors is certain.</p></div>
+      <div><h3>What the AI added</h3><p>Delay was 3 to 6% lower than with sensors alone from 40% to 80% traffic. At full traffic there was no clear difference.</p></div>
+      <div><h3>Better than the ordinary timer</h3><p>Together they cut delay by 26 to 36% at every level up to full traffic. Most of that comes from the sensors, and part of it from tuning, which the ordinary timer did not get.</p></div>
+      <div><h3>Not everyone gained</h3><p>At 70% traffic buses waited 3 seconds longer than with sensors alone. Traffic from the north on the Boulevard waited 15 seconds longer at 70% and 35 seconds longer at 80%.</p></div>
+      <div><h3>A second attempt</h3><p>The first version gained about 1% at two levels and jammed more often in the heaviest traffic. At full traffic it was still better for buses, which waited 121 seconds instead of 138. The new one was trained only once, so another training could turn out better or worse.</p></div>
     </div>
   </div>
 </section>
