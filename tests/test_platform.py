@@ -57,6 +57,15 @@ def test_every_case_has_a_recording():
     assert {f.stem for f in (PLATFORM / "data" / "replay").glob("*.js")} == wanted
 
 
+def test_game_lanes_match_the_network():
+    net = sumolib.net.readNet(str(NET), withPrograms=True)
+    game = js("data/game.js")
+    assert game == build_platform.game(net)
+    for r in game["routes"]:
+        assert r["before"][-2:] == r["after"][:2]         # the path is whole at the stop line
+        assert r["from"] in game["bars"][r["side"]]
+
+
 def test_files_named_on_the_page_exist():
     named = set(re.findall(r'(?:src|href|poster)="((?!https?:|#)[^"]+)"', PAGE))
     films = {n for pair in re.findall(r'data-film="(\w+)"(?: data-phone="([\w-]+)")?', PAGE)
