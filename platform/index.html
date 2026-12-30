@@ -61,8 +61,8 @@
 
 <section id="results">
   <div class="wrap">
-    <h2>Sensors cut delay at every traffic level</h2>
-    <p class="lead">On average delay, nothing else we tested clearly beat them. Each row is ten simulated rush hours with identical traffic. Bars to the left of the centre line mean less waiting, bars to the right mean more.</p>
+    <h2>Sensors cut delay at every level up to full traffic</h2>
+    <p class="lead">On average delay, none of the other signals in this chart clearly beat them. Each row is ten simulated rush hours with identical traffic. Bars to the left of the centre line mean less waiting, bars to the right mean more.</p>
     <div class="picks">
       <fieldset id="who"><legend>Signals</legend><div></div></fieldset>
       <fieldset id="versus"><legend>Compared with</legend><div></div></fieldset>
@@ -71,16 +71,31 @@
     <div id="diff"></div>
     <p class="small" id="diffnote"></p>
     <div class="two">
-      <div><h3>Did the AI help?</h3><p>Against an ordinary timer, yes. With AI at Elbasan Street and sensors at the other two junctions, average delay was 18 to 28% lower at every level up to full traffic.</p><p>Against sensors, no. The AI never clearly beat them on average delay, and at full traffic using it instead of the sensors at Elbasan Street added 9%. With AI at all three junctions, full traffic was about as slow as with the ordinary timer.</p></div>
+      <div><h3>Did the AI help?</h3><p>Against an ordinary timer, yes. With AI at Elbasan Street and sensors at the other two junctions, average delay was 18 to 28% lower at every level up to full traffic.</p><p>Against sensors, no. This AI never clearly beat them on average delay, and at full traffic using it instead of the sensors at Elbasan Street added 9%. With AI at all three junctions, full traffic was about as slow as with the ordinary timer.</p></div>
       <div><h3>Tuning matters too</h3><p>The sensors were tuned for each traffic level and the ordinary timer was not, so part of the gain is tuning. A timer tuned the same way cut delay by 29% in the lightest traffic, as much as the sensors. At full traffic it managed 7%, and the sensors 26%.</p></div>
       <div><h3>We tried a shared goal. It failed.</h3><p>Three AIs that each look after their own junction may work against each other, so a second design gave them one goal. After its pilot it scored 1.68 times the sensors’ score, where lower is better. It needed 1.10 to continue, so it was stopped.</p></div>
-      <div><h3>What this does not show</h3><p>These were simple agents with limited training. The result does not mean that no AI could do better. The obvious next idea is an AI that starts by copying the sensors.</p></div>
+      <div><h3>What this does not show</h3><p>These were simple agents with limited training. The result does not mean that no AI could do better. So we built one that works with the sensors instead. Its results come next.</p></div>
     </div>
     <details><summary>Every number</summary>
       <div class="picks"><fieldset id="tablewhat"><legend>Average delay in seconds, for</legend><div></div></fieldset><button id="copy" type="button">Copy as CSV</button></div>
       <div class="scroll" tabindex="0" role="region" aria-label="Every number"><table id="table"></table></div>
       <p class="small">Averages of ten runs. * The AI trained on 40% to 100% traffic only, so 120% and 140% are new to it. † Some of the ten runs never finished, so the real average is higher.</p>
     </details>
+  </div>
+</section>
+
+<section id="together">
+  <div class="wrap">
+    <h2>AI and sensors together: a small gain</h2>
+    <p class="lead">Here the sensors run the lights at all three junctions. The AI watches all the roads and steps in only when it expects their choice to cost time, for at most about one green in ten.</p>
+    <table id="team"></table>
+    <p class="small">Average delay in seconds, over thirty simulated rush hours instead of ten, so the averages differ from those above. † Some of the thirty runs never finished, so the real average is higher.</p>
+    <div class="two">
+      <div><h3>Better than the ordinary timer</h3><p>Together they cut delay by 21 to 31% at every level up to full traffic. Nearly all of that comes from the sensors. This leaves out one ordinary-timer run that jammed at full traffic. With it, the cut at that level would be 37% instead of 26%.</p></div>
+      <div><h3>What the AI added</h3><p>It saved about 1% at 60% and 80% traffic. At full traffic it made no clear difference on average, but buses waited 125 seconds instead of 149.</p></div>
+      <div><h3>Where it went wrong</h3><p>At 140% traffic it made things worse. Traffic locked up in 8 of 30 runs with the AI and in none with sensors alone.</p></div>
+      <div><h3>Sensors can jam too</h3><p>At 120% traffic they locked up in 2 of 30 runs, and the AI in 1. A few jams move the average a lot, so at that level neither the sensors’ gain over the timer nor the AI’s over the sensors is certain.</p></div>
+    </div>
   </div>
 </section>
 
@@ -119,6 +134,7 @@
 
 <script src="app.js"></script>
 <script src="data/study.js"></script>
+<script src="data/teamwork.js"></script>
 <script src="data/views.js"></script>
 <script src="data/ride.js"></script>
 <script>platform.start();</script>
