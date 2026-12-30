@@ -121,7 +121,20 @@ def test_what_the_page_says_about_the_ai():
 def test_ai_with_sensors_section_still_true():
     text, levels = words(), {r["x"]: r for r in build_platform.teamwork()}
     assert js("data/teamwork.js") == list(levels.values()) and len(levels) == 8
-    cuts = [round(100 * (1 - r["ai"]["all"] / r["fixed"]["all"])) for x, r in levels.items() if x <= 1]
+    # Runs where the ordinary timer jammed are left out of the range, for both strategies.
+    runs, jammed = {}, 0
+    for r in build_platform.read("sensors_ai/runs.csv"):
+        runs.setdefault((float(r["scale"]), r["strategy"]), {})[r["seed"]] = r
+    cuts = []
+    for x in (0.4, 0.5, 0.6, 0.7, 0.8, 1.0):
+        timer, ai = runs[x, "fixed"], runs[x, "ai_run1"]
+        kept = [k for k in timer if int(timer[k]["unfinished"]) == 0]
+        jammed += len(timer) - len(kept)
+        cuts.append(round(100 * (1 - sum(float(ai[k]["all_delay_s"]) for k in kept)
+                                 / sum(float(timer[k]["all_delay_s"]) for k in kept))))
+    assert jammed == 1 and levels[1]["fixed"]["locked"] == 1
+    with_jam = round(100 * (1 - levels[1]["ai"]["all"] / levels[1]["fixed"]["all"]))
+    assert f"would be {with_jam}% instead of {cuts[-1]}%" in text
     assert f"cut delay by {min(cuts)} to {max(cuts)}% at every level up to full traffic" in text
     clear = {x: r for x, r in levels.items() if r["lo"] > 0 or r["hi"] < 0}
     assert sorted(clear) == [0.6, 0.8, 1.4]
