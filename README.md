@@ -8,6 +8,10 @@ reinforcement learning (RL) signals on exactly the same traffic.
 any traffic level.** AI at one junction came close. AI at all three was worse, though its buses
 waited less at level 1.0.
 
+**A newer AI that works with the sensors instead of replacing them** does a little better than
+sensors alone: about 1% less delay at two of eight levels, no clear difference at most others, and worse in
+the heaviest traffic. See [AI and sensors together](docs/sensors-plus-ai.md).
+
 **This is not a forecast for Tirana.** Nearly half of the car volume is a guess, and the
 model has not been checked against real queues or travel times. The numbers show how the model
 behaves, not how much time the city would save.
@@ -36,6 +40,7 @@ All eight levels, bus delay, uncertainty and the failed pilot are in
 | [How it works](docs/how-it-works.md) | The model, the signal strategies, the RL agent and how delay is measured |
 | [Results](docs/results.md) | Every result, what it does and does not show |
 | [Run it again](docs/reproduce.md) | Commands, what each writes, and how to add real traffic counts |
+| [AI and sensors together](docs/sensors-plus-ai.md) | The newest AI, which adjusts the sensors instead of replacing them |
 | [Decisions](docs/decisions.md) | The main choices and why, and short answers to likely questions |
 | [RL redesign](docs/superpowers/specs/2026-12-25-shared-goal-rl-design.md) | The shared-goal design as fixed before its pilot |
 

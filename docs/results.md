@@ -157,7 +157,8 @@ behaviour were not varied.
 
 12 of the 740 runs in `runs.csv` did not finish: vehicles were still waiting when the
 simulation ended, 3 h 30 min after it started. Whether queues were deadlocked or only too slow
-has not been checked. Sensor-based control finished every run.
+has not been checked. Sensor-based control finished every run
+(on seeds 1 to 10; with 30 seeds it [locked twice at 1.2](sensors-plus-ai.md)).
 
 | Level | Guess factor | Strategy | Locked runs (seeds) |
 | --- | --- | --- | --- |
