@@ -63,10 +63,15 @@ Seeds 1 to 30 are not used, because version 1's results on them are known.
 2. 2026-12-30, before training: **version 2 is not used above level 1.0.** Version 1 jammed at 1.4, the
    sensors themselves sometimes jam at 1.2, and jammed runs spoil the measured queue costs there (that fit
    explained nothing at 1.2). So the sensors run 1.2 and 1.4 alone.
-3. 2026-12-30: practice after round 1 (49,935 lessons, `practice_after_round1.csv`). The best margin beat
+3. 2026-12-30: practice after round 1 (49,935 lessons). The best margin beat
    the sensors by more than one standard error at all six levels: score 1 to 4% lower. A second round follows,
    on traffic played by this AI.
-4. 2026-12-30: practice after round 2 (74,084 lessons, `practice_after_round2.csv`): 3 to 5% lower score at
+4. 2026-12-30: practice after round 2 (74,084 lessons): 3 to 5% lower score at
    0.4, 0.5, 0.6 and 0.8, 1 to 2% at 0.7 and 1.0. At 1.0 bolder margins sometimes jammed the model, so only the
    most careful one is of use there. A third round follows, and it is the last one, whatever it gives. Each level then
    keeps the round and margin that did best in practice, and the final test is run once.
+5. 2026-12-30: practice after round 3 (98,376 lessons, all rounds in `practice.csv`). It added little and
+   was worse than the earlier rounds at 0.7, 0.8 and 1.0. **Fixed for the final test** (`chosen.npz`): round 3 at 0.4, 0.5
+   and 0.6, round 2 at 0.8, round 1 at 0.7 and 1.0, the sensors alone at 1.2 and 1.4. Expected from practice,
+   before the usual shrinking: 5% lower score up to 0.6, 3% at 0.8, 2% at 0.7, 1% at 1.0.
+   There is one training run, not several as for version 1.
