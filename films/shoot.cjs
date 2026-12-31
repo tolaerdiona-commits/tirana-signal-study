@@ -25,7 +25,7 @@ const bytes = (url) => Buffer.from(url.split(",")[1], "base64");
 const save = (folder, name, content) => { fs.writeFileSync(path.join(folder, name), content); console.log(name); };
 
 async function film(page, name) {
-  const f = { frames: 540, from: 30, speed: 3, fat: 0.12, el: 40, zoom: 1.28, sizes: [[name, 1200, 900, 36, 26]], ...FILMS[name] };
+  const f = { frames: 540, from: 30, speed: 3, fat: 0.12, el: 40, zoom: 1.28, sizes: [[name, 1200, 900, 36, 26], [`${name}-s`, 800, 600, 35, 25]], ...FILMS[name] };
   f.model = { W: 2000, H: 1500, ...f.model };
   const frames = await page.evaluate(async ({ f, RIDER, FPS }) => {
     const model = makeFilm({ map: store.map, city: store.city, ...f.model }), sheet = Object.assign(document.createElement("canvas"), { width: f.model.W, height: f.model.H });

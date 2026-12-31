@@ -72,7 +72,7 @@ def test_files_named_on_the_page_exist():
              for n in pair if n}
     named |= {f"media/{n}.{kind}" for n in films for kind in ("webm", "mp4")}
     named |= {f"media/{part}-{j}.webp" for part in ("tile", "over") for j in ("j1", "j2", "j3")}
-    assert len(films) == 7
+    assert len(films) == 10
     assert [n for n in sorted(named) if not (PLATFORM / n).is_file()] == []
 
 
