@@ -30,7 +30,7 @@ def js(path):
 
 def words():
     """The visible text of the page, without tags."""
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", PAGE))
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"</?mark[^>]*>", "", PAGE)))
 
 
 def rows(name, **want):
