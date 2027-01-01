@@ -1,6 +1,9 @@
 {
-	// The website on Cloudflare: the files in platform/, with no server code and no build step.
+	// The website on Cloudflare: the files in platform/, with no build step.
 	"name": "tirana-signal",
-	"compatibility_date": "2027-01-01",
-	"assets": { "directory": "./platform" }
+	"compatibility_date": "2026-12-31",
+	"preview_urls": false,
+	// Only the films pass through a small script, so that they also play on iPhones and in Safari.
+	"main": "hosting/films.js",
+	"assets": { "directory": "./platform", "binding": "ASSETS", "run_worker_first": ["/media/*.mp4", "/media/*.webm"] }
 }
