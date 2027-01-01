@@ -91,7 +91,7 @@ const platform = (() => {
       const c = make("canvas", { width: 1, height: 1 }), q = c.getContext("2d");
       q.drawImage(f.v, 2, 2, 4, 4, 0, 0, 1, 1);
       const [r, g, b, a] = q.getImageData(0, 0, 1, 1).data;
-      if (a === 255) f.box.parentElement.style.background = `rgb(${r},${g},${b})`;
+      if (a === 255) f.box.parentElement.style.setProperty(f.box.dataset.film === "hero" ? "background" : "--under", `rgb(${r},${g},${b})`);
       if (a === 255 && f.box.dataset.film === "hero") document.querySelector("nav").style.background = `rgb(${r},${g},${b})`;
     } catch { /* keep the colour from style.css */ }
   }
@@ -440,6 +440,8 @@ const platform = (() => {
     left: `<path class="ghost" d="M20 72h100"/><g class="ghost g0"><circle cx="36" cy="54" r="9"/><circle cx="66" cy="54" r="9"/><path d="M36 54l9-14h14l7 14"/></g><g class="ghost g1"><rect x="86" y="34" width="38" height="28" rx="4"/><path d="M110 34v28"/></g>`,
   };
   function figures() {
+    /* keep the last two words of a paragraph together, so that no word is left alone on a line */
+    for (const e of document.querySelectorAll(".two p, #known p")) { const t = e.lastChild; if (t.nodeType === 3) t.data = t.data.replace(/ (\S{1,12})$/, "\u00a0$1"); }
     for (const e of document.querySelectorAll("[data-fig]")) e.prepend(make("div", { className: `fig fig-${e.dataset.fig}`, innerHTML: `<svg viewBox="0 0 140 100" aria-hidden="true">${FIGS[e.dataset.fig]}</svg>` }));
   }
   /* Longer texts open and close smoothly. Without motion they simply switch, as the browser does it. */
@@ -560,8 +562,10 @@ const platform = (() => {
   /* ---------- menu: marks the part of the page you are in ---------- */
   function menu() {
     const links = [...document.querySelectorAll("nav a")], by = new Map(links.map((a) => [document.querySelector(a.hash), a]));
-    const seen = new IntersectionObserver((list) => {
-      for (const e of list) by.get(e.target).toggleAttribute("aria-current", e.isIntersecting);
+    for (const id of ["together", "buses"]) by.set($(id), by.get($("results")));      // these two are results as well
+    const here = new Set(), seen = new IntersectionObserver((list) => {
+      for (const e of list) here[e.isIntersecting ? "add" : "delete"](e.target);
+      for (const a of links) a.toggleAttribute("aria-current", [...here].some((s) => by.get(s) === a));
     }, { rootMargin: "-45% 0px -54% 0px" });
     for (const s of by.keys()) seen.observe(s);
   }
@@ -593,7 +597,7 @@ const platform = (() => {
       out.lastChild.textContent = (kind === "unclear" ? "not clear" : `${Math.round(Math.abs(d.pct))}% ${kind === "worse" ? "more" : "less"}`) + (d.locked ? " †" : "");
     });
     box.style.setProperty("--zero", `${place(0)}%`);
-    $("diffnote").textContent = "Hollow dot: no clear difference. * Heavier than anything the AI trained on. † Some runs never finished.";
+    $("diffnote").textContent = "Hollow dot: no clear difference. * Heavier than anything the AI trained on. † Some runs never finished.";
     detail();
   }
   /* The chosen row in words, with a way to watch it. */

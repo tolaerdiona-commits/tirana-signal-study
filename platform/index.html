@@ -46,7 +46,7 @@
       <div><h3>The AI decides every two seconds</h3><div class="mini" data-kind="ai" aria-hidden="true"><div><b></b><s></s><i></i></div><div><b></b><s></s><i></i></div></div><p>It looks at the queues, then keeps the green or moves on.</p><p class="where">Elbasan Street junction</p></div></article>
   </div>
   <details class="more"><summary>How each one works</summary><div class="two">
-<div data-fig="clock"><h3>Timer</h3><p>Every green has a set length. We do not have the city’s real timings, so our ordinary timer is a stand-in with <mark>a 120-second cycle</mark>.</p></div>
+<div data-fig="clock"><h3>Timer</h3><p>Every green has a set length. We do not have the city’s real timings, so our ordinary timer is a <span class="keep">stand-in</span> with <mark>a <span class="keep">120-second</span> cycle</mark>.</p></div>
 <div data-fig="loop"><h3>Sensors</h3><p>Detectors sit <mark>40 metres before the stop line</mark>. After a gap, or at a maximum time, the green moves on. The frames on the road in the film light up under a vehicle.</p></div>
 <div data-fig="learn"><h3>AI</h3><p>It sees vehicles and queues on the roads around the junction. It learned by trial and error, on <mark>hundreds of simulated rush hours</mark>.</p></div>
   </div><p class="small">The small drawings show the idea only. They are not recordings.</p></details>
@@ -141,7 +141,7 @@
     <details><summary>Every number</summary>
       <div class="picks"><fieldset id="tablewhat"><legend>Average delay in seconds, for</legend><div></div></fieldset><button id="copy" type="button">Copy as CSV</button></div>
       <div class="scroll" tabindex="0" role="region" aria-label="Every number"><table id="table"></table></div>
-      <p class="small">Averages of ten runs. * The AI trained on 40% to 100% traffic only, so 120% and 140% are new to it. † Some of the ten runs never finished, so the real average is higher.</p>
+      <p class="small">Averages of ten runs. * The AI trained on 40% to 100% traffic only, so 120% and 140% are new to it. † Some of the ten runs never finished, so the real average is higher.</p>
     </details>
   </div>
 </section>
@@ -161,7 +161,7 @@
     <p class="small">Bars down mean less waiting than with sensors alone, red bars up mean more. A hollow bar means no clear difference. Above 100% the sensors run alone. Each view has its own scale.</p>
     <details class="more"><summary>The numbers and the catches</summary>
       <table id="team"></table>
-      <p class="small">Average delay in seconds, over thirty simulated rush hours instead of ten, so the averages differ from those above. † Some of the thirty runs never finished, so the real average is higher.</p>
+      <p class="small">Average delay in seconds, over thirty simulated rush hours instead of ten, so the averages differ from those above. † Some of the thirty runs never finished, so the real average is higher.</p>
       <div class="two">
         <div data-fig="hold"><h3>How it works</h3><p>Here the sensors run the lights at all three junctions. The AI watches all the roads and may only <mark>end a green early or hold it a little longer</mark>. It stepped in on about one green in four in light traffic and one in 26 at full traffic. Above that, the sensors run alone.</p></div>
         <div data-fig="bit"><h3>What the AI added</h3><p>Delay was <mark>3 to 6% lower</mark> than with sensors alone from 40% to 80% traffic. At full traffic there was no clear difference.</p></div>
