@@ -82,7 +82,7 @@ const platform = (() => {
     f.v.muted = true;
     f.v.play().catch((e) => { if (e.name === "NotAllowedError") { f.box.classList.add("off"); f.b.setAttribute("aria-label", "Play"); f.refused = true; } });
   }
-  function sync() { films.forEach(run); $("play").textContent = moving ? "Pause" : "Play"; if (moving) { wake(); wakers.forEach((f) => f()); } }
+  function sync() { films.forEach(run); $("play").textContent = moving ? "Pause" : "Play"; document.body.classList.toggle("paused", !moving); if (moving) { wake(); wakers.forEach((f) => f()); } }
   /* Video players shift colours slightly, so take the background colour from the film itself. */
   function blend(f) {
     if (f.done || f.box.dataset.film === "ridew") return;
@@ -115,7 +115,7 @@ const platform = (() => {
   /* ---------- the live model ----------
      A finished picture of the junction, the vehicles drawn on it as simple boxes, and a second
      picture with the trees and buildings that stand in front of the road. */
-  const SUN = [-0.87, -0.5], tint = {};
+  const SUN = [-0.87, -0.5], tint = {}, COATS = ["ffffff", "ffffff", "f4f2ec", "cfd6d8", "aeb9bd", "6d7c82", "dccfb8"];   // the same as in films/model.js
   const shade = (c, k) => tint[c + k] || (tint[c + k] = `rgb(${[16, 8, 0].map((n) => Math.round((parseInt(c, 16) >> n & 255) * k)).join(",")})`);
   /* The two pictures are ordinary images under and over the canvas, so only vehicles are redrawn. */
   function picture(box, spotId) {
@@ -150,7 +150,7 @@ const platform = (() => {
       const s = Math.sin(a), k = Math.cos(a), at4 = [[0.8, 1.6], [0.8, -1.6], [-0.8, -1.6], [-0.8, 1.6]].map(([f, r]) => px(x + s * f + k * r, y + k * f - s * r, 0.1));
       face(...at4, COLOUR[lights[i]]);
     });
-    const list = [], edge = W * 0.06;
+    const list = [], edge = W * 0.06, far = Math.hypot(at[0] - ex, at[1] - ey), cx = (at[0] - ex) / far * 0.55, cy = (at[1] - ey) / far * 0.55;   // half a beam's width, sideways to the camera
     for (const v of traffic) {
       if (!inside(v.x, v.y)) continue;
       const [u, w] = px(v.x - Math.sin(v.h) * 2.3, v.y - Math.cos(v.h) * 2.3, 1.2);
@@ -164,10 +164,16 @@ const platform = (() => {
         const ring = [[2, 2.6], [2, -2.6], [-(bus ? 14 : 6.6), -2.6], [-(bus ? 14 : 6.6), 2.6]].map(([f, r]) => px(x + sin * f + cos * r, y + cos * f - sin * r, 0.15));
         face(...ring, "#fff"); q.strokeStyle = "#15353f"; q.lineWidth = W / 400; q.stroke();
       }
-      if (bus) { box(x, y, sin, cos, 0, 12, 1.4, 0.3, 3.4, "2459d6"); continue; }
-      const c = w > 0.5 ? "db2f1c" : "ffffff";
-      box(x, y, sin, cos, 0, 4.6, 1.05, 0.25, 1.3, c);
-      if (w > 1) box(x, y, sin, cos, -1, 3.8, 0.9, 1.3, 2.2 + w * 0.22, c); else box(x, y, sin, cos, -1.2, 3.7, 0.9, 1.3, 2.1, w > 0.5 ? "98200f" : "8b989c");
+      const s = [[0.5, 1.5], [0.5, -1.2], [-(bus ? 12.4 : 5), -1.2], [-(bus ? 12.4 : 5), 1.5]].map(([f, r]) => px(x + sin * f + cos * r, y + cos * f - sin * r, 0.05));
+      face(...s, "rgba(8,18,22,.4)");
+      if (bus) { box(x, y, sin, cos, 0, 12, 1.35, 0.4, 1.5, "2459d6"); box(x, y, sin, cos, -0.06, 11.94, 1.3, 1.5, 2.6, "1b2c3a"); box(x, y, sin, cos, 0, 12, 1.35, 2.6, 3.15, "2459d6"); box(x, y, sin, cos, -2, 5, 0.8, 3.15, 3.4, "dfe7f7"); continue; }
+      const c = w > 0.5 ? "db2f1c" : COATS[(v.id || 0) * 5 % COATS.length];
+      box(x, y, sin, cos, 0, 4.5, 1, 0.3, 1.2, c); box(x, y, sin, cos, -1.2, 3.8, 0.86, 1.2, 1.75, "22333b"); box(x, y, sin, cos, -1.7, 3.3, 0.8, 1.75, 1.85, c);
+      if (w > 1) {                                                // waiting time stands on the roof as a beam of light
+        const top = 2.4 + w * 0.22, mx = x - sin * 2.4, my = y - cos * 2.4, a = px(mx, my, 1.85), b = px(mx, my, top), r = Math.abs(px(mx + cy, my - cx, 1.85)[0] - a[0]) || 1;
+        const g = q.createLinearGradient(0, a[1], 0, b[1]); g.addColorStop(0, "rgba(219,47,28,.88)"); g.addColorStop(0.6, "rgba(219,47,28,.42)"); g.addColorStop(1, "rgba(219,47,28,.04)");
+        face([a[0] - r, a[1]], [b[0] - r, b[1]], [b[0] + r, b[1]], [a[0] + r, a[1]], g);
+      }
     }
     store.views.masts.forEach(([x, y, a, k]) => {
       const to = Math.sin(a) * (ex - x) + Math.cos(a) * (ey - y);
@@ -317,7 +323,7 @@ const platform = (() => {
       $(`bus${id}`).textContent = `Buses ${secs(r.bus_delay_s)} s`;
     }
     $("model").setAttribute("aria-label", `${PLACES[pick.place][0]} junction at ${pct(pick.level)} traffic. Left: ${NAMES[pick.a]}. Right: ${NAMES[pick.b]}.`);
-    stage.chosen = null;
+    stage.chosen = null; versusList.show();
     const name = { actuated: "road sensors", "actuated+bus": "sensors and bus priority", fixed_tuned: "the tuned timer", rl_corridor: "AI at all three" }[pick.b] || "AI at one junction", at = `At ${pct(pick.level)} traffic`;
     let text;
     if (Math.abs(gap) < 0.05) text = `${at} there is no difference.`;
@@ -328,13 +334,67 @@ const platform = (() => {
     $("verdict").textContent = text;
     wake();
   }
-  function tool() {
-    const s = $("other");
+  /* The list of comparisons: a button that opens a panel, with the arrow keys, Enter and Escape working as in a normal list. */
+  const ICONS = {
+    timer: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>', sensor: '<rect x="4" y="13" width="16" height="6" rx="1.5"/><path d="M8 9.5a5.6 5.6 0 0 1 8 0M5.4 6.6a9.4 9.4 0 0 1 13.2 0"/>',
+    ai: '<circle cx="12" cy="5.5" r="2.6"/><circle cx="5.5" cy="17.5" r="2.6"/><circle cx="18.5" cy="17.5" r="2.6"/><path d="M10.7 7.8 6.8 15.2M13.3 7.8l3.9 7.4M8.1 17.5h7.8"/>',
+  };
+  const icon = (s) => { const e = make("i", { className: s.endsWith("+bus") ? "sign bus" : "sign", innerHTML: `<svg viewBox="0 0 24 24">${ICONS[s.startsWith("rl") ? "ai" : s.startsWith("fixed") ? "timer" : "sensor"]}</svg>` }); e.setAttribute("aria-hidden", "true"); return e; };
+  const versusList = { list: [], at: 0, show() {} };
+  function comparing() {
     /* The timer against everything, then the sensors against what they can be fairly compared with. */
     const pairs = { fixed: ["actuated", "rl_one_junction", "rl_corridor", "fixed_tuned", "actuated+bus", "rl_one_junction+bus"], actuated: ["rl_one_junction", "rl_corridor"] };
-    s.append(...Object.entries(pairs).map(([a, list]) => make("optgroup", { label: `${NAMES[a]} against` },
-      ...list.map((b) => make("option", { value: `${a} ${b}`, textContent: `${a === "fixed" ? "Timer" : "Sensors"} / ${b === "rl_one_junction" ? "AI at one junction" : NAMES[b]}`, selected: a === pick.a && b === pick.b })))));
-    s.onchange = () => { [pick.a, pick.b] = s.value.split(" "); numbers(); };
+    const button = $("other"), panel = $("pairs");
+    panel.append(...Object.entries(pairs).map(([a, list]) => {
+      const group = make("div", {}, make("p", { id: `against-${a}` }, icon(a), `${NAMES[a]} against`, make("b", { id: `delay-${a}` })), ...list.map((b) => {
+        const e = make("div", { id: `pair-${versusList.list.length}` }, icon(b), make("span", {}, NAMES[b]), make("em", {}, make("u")), make("b"));
+        e.setAttribute("role", "option"); e.style.setProperty("--n", versusList.list.length);
+        const i = versusList.list.push({ a, b, e }) - 1;
+        e.onclick = () => choose(i); e.onpointermove = () => { if (versusList.at !== i) point(i, false); };
+        return e;
+      }));
+      group.setAttribute("role", "group"); group.setAttribute("aria-labelledby", `against-${a}`);
+      return group;
+    }), make("small", {}, "Bars show average delay at the chosen traffic. Shorter is better."));
+    const isOpen = () => button.getAttribute("aria-expanded") === "true";
+    const point = (i, scroll = true) => {
+      versusList.at = (i + versusList.list.length) % versusList.list.length;
+      versusList.list.forEach(({ e }, k) => e.classList.toggle("at", k === versusList.at));
+      button.setAttribute("aria-activedescendant", versusList.list[versusList.at].e.id);
+      if (scroll) versusList.list[versusList.at].e.scrollIntoView({ block: "nearest" });
+    };
+    const open = (yes) => {
+      if (yes === isOpen()) return;
+      button.setAttribute("aria-expanded", yes);
+      if (yes) { panel.hidden = false; point(versusList.list.findIndex(({ a, b }) => a === pick.a && b === pick.b)); void panel.offsetWidth; panel.classList.add("open"); return; }
+      panel.classList.remove("open"); button.removeAttribute("aria-activedescendant");
+      setTimeout(() => { if (!isOpen()) panel.hidden = true; }, still.matches ? 0 : 200);
+    };
+    const choose = (i) => { pick.a = versusList.list[i].a; pick.b = versusList.list[i].b; numbers(); open(false); button.focus({ preventScroll: true }); };
+    button.onclick = () => open(!isOpen());
+    button.onkeydown = (n) => {
+      const step = { ArrowDown: versusList.at + 1, ArrowUp: versusList.at - 1, Home: 0, End: versusList.list.length - 1 }[n.key];
+      if (step !== undefined) { n.preventDefault(); if (isOpen()) point(step); else open(true); }
+      else if (isOpen() && (n.key === "Enter" || n.key === " ")) { n.preventDefault(); choose(versusList.at); }
+      else if (isOpen() && n.key === "Escape") { n.preventDefault(); open(false); }
+    };
+    button.onblur = () => setTimeout(() => { if (!panel.contains(document.activeElement)) open(false); });
+    panel.onpointerdown = (n) => { if (n.pointerType === "mouse") n.preventDefault(); };       // keeps the focus on the button
+    document.addEventListener("pointerdown", (n) => { if (isOpen() && !n.target.closest(".ask")) open(false); });
+    versusList.show = () => {
+      const word = (s) => make("span", {}, icon(s), make("b", {}, NAMES[s])), all = versusList.list.flatMap(({ a, b }) => [a, b]).map((s) => sum(s, pick.level).all_delay_s), top = Math.max(...all);
+      button.replaceChildren(word(pick.a), make("s", {}, " against "), word(pick.b));
+      for (const a of Object.keys(pairs)) { const r = sum(a, pick.level); $(`delay-${a}`).textContent = `${secs(r.all_delay_s)}${r.locked ? "+" : ""} s`; }
+      for (const { a, b, e } of versusList.list) {
+        const r = sum(b, pick.level);
+        e.setAttribute("aria-selected", a === pick.a && b === pick.b);
+        e.querySelector("u").style.transform = `scaleX(${r.all_delay_s / top})`;
+        e.lastElementChild.textContent = `${secs(r.all_delay_s)}${r.locked ? "+" : ""} s`;
+      }
+    };
+  }
+  function tool() {
+    comparing();
     choices($("places").lastElementChild, "place", Object.entries(PLACES).map(([k, [n]]) => [k, n]), pick.place, (v) => { pick.place = v; numbers(); });
     choices($("levels").lastElementChild, "level", LEVELS.map((x) => [x, pct(x)]), pick.level, (v) => { pick.level = v; numbers(); });
     $("play").onclick = () => { moving = !moving; sync(); };
@@ -348,6 +408,60 @@ const platform = (() => {
   /* Things that slide or unfold once, when they come into view. */
   const opener = new IntersectionObserver((list) => { for (const e of list) if (e.isIntersecting) { e.target.classList.remove("closed"); opener.unobserve(e.target); } }, { threshold: 0.2 });
   const opens = (list) => { if (!still.matches) for (const e of list) { e.classList.add("closed"); opener.observe(e); } };
+
+  /* ---------- small drawings beside the longer texts ----------
+     They show the idea of a paragraph and are not data. All motion is in style.css, and stops when out of view. */
+  const car = (x, y, c = "") => `<g transform="translate(${x} ${y})"><g class="${c}"><rect x="-13" y="-6.5" width="26" height="13" rx="4.5"/><path class="glass" d="M-7-5h4v10h-4q-2-5 0-10zM5-5h3q2 5 0 10H5z"/></g></g>`;
+  const omnibus = (x, y, c = "") => `<g transform="translate(${x} ${y})"><g class="blue ${c}"><rect x="-22" y="-8" width="44" height="16" rx="4"/><path class="glass" d="M-17-5h8v10h-8zM-6-5h8v10h-8zM5-5h8v10H5z"/></g></g>`;
+  const lamp = (x, y, c = "") => `<circle class="post" cx="${x}" cy="${y}" r="9"/><circle class="lamp ${c}" cx="${x}" cy="${y}" r="5.5"/>`;
+  const lane = (y) => `<path class="lane" d="M0 ${y}h140"/><path class="dash" d="M0 ${y}h140"/>`;
+  const bars = (c, ...h) => `<path class="rule" d="M22 80h96"/>${h.map((v, i) => `<rect class="${c} b${i}" x="${34 + i * 42}" y="${80 - v}" width="28" height="${v}" rx="4"/>`).join("")}`;
+  const dial = '<circle class="face" cx="70" cy="50" r="33"/><path class="rule" d="M70 22v6M70 72v6M42 50h6M92 50h6"/><path class="hand" d="M70 50V28"/><circle cx="70" cy="50" r="4"/>';
+  const FIGS = {
+    clock: `<circle class="face" cx="70" cy="50" r="33"/><path class="arc" pathLength="100" d="M70 17a33 33 0 1 1 0 66 33 33 0 1 1 0-66"/><path class="hand" d="M70 50V28"/><circle cx="70" cy="50" r="4"/>`,
+    loop: `${lane(50)}<rect class="sense" x="52" y="37" width="36" height="26" rx="4"/>${car(0, 50, "drive")}`,
+    learn: '<path class="rule" d="M14 80h112M14 80V16"/><path class="draw" pathLength="100" d="M18 22 28 40 38 28 50 52 60 40 72 62 82 54 94 68 106 64 124 70"/>',
+    replay: '<path class="rule" d="M10 84h120"/><path class="draw" pathLength="100" d="M12 72C28 70 30 34 44 36s14 30 28 24 14-38 28-36 14 26 28 24"/><path class="sweep" d="M12 14v66"/>',
+    one: `<path class="lane" d="M8 50h124"/>${[28, 70, 112].map((x, i) => `<circle class="node n${i}" cx="${x}" cy="50" r="14"/>`).join("")}<text x="112" y="55">AI</text>`,
+    less: bars("sink", 60, 60), tune: '<path class="rail" d="M20 28h100M20 50h100M20 72h100"/><circle class="knob k0" cx="44" cy="28" r="8"/><circle class="knob k1" cx="92" cy="50" r="8"/><circle class="knob k2" cx="62" cy="72" r="8"/>',
+    share: '<path class="link" d="M30 74 70 24l40 50z"/><circle class="node n0" cx="30" cy="74" r="12"/><circle class="node n1" cx="110" cy="74" r="12"/><circle class="node n0" cx="70" cy="24" r="12"/><path class="cross" d="M61 49l18 18M79 49 61 67"/>',
+    next: '<path class="lane" d="M0 74h140"/><path class="trail" d="M10 74h54q18 0 18-18V38q0-14 14-14h36"/><circle class="node n2 go1" cx="116" cy="24" r="11"/>',
+    dot: '<path class="rule" d="M70 12v76"/><g class="slide"><path class="bar" d="M24 50h40"/><circle cx="44" cy="50" r="8"/></g>',
+    hold: `<path class="rail" d="M16 34h108M16 66h108"/><path class="green g0" d="M16 34h60"/><path class="green g1" d="M16 66h60"/>`,
+    bit: bars("sinkbit", 60, 60), lot: bars("sinklot", 60, 60),
+    wait: `${lane(50)}${omnibus(66, 50, "nudge")}${lamp(112, 24, "red")}`,
+    again: '<path class="turn t0" pathLength="100" d="M28 72a22 22 0 1 1 26-2"/><path class="turn t1" pathLength="100" d="M84 72a22 22 0 1 1 26-2"/><text x="41" y="56">1</text><text x="97" y="56">2</text>',
+    bus: `${lane(34)}${lane(68)}${car(24, 68, "red")}${car(56, 68, "red")}${car(88, 68, "red")}${omnibus(0, 34, "drive")}`,
+    jam: `${lane(50)}${[20, 52, 84].map((x, i) => car(x, 50, `red creep c${i}`)).join("")}${lamp(120, 24, "red")}`,
+    road: '<path class="draw wide" pathLength="100" d="M8 76C40 74 48 56 70 50s34-6 62-34"/><path class="draw late" pathLength="100" d="M44 8c4 22 14 30 26 42s14 24 14 42"/>',
+    page: '<rect class="sheet" x="42" y="12" width="56" height="76" rx="5"/><path class="lines" pathLength="100" d="M52 28h36M52 40h36M52 52h24"/><path class="green up" d="M56 78v-8M66 78V64M76 78V68M86 78V60"/>',
+    guess: '<path class="link march" d="M10 78C40 76 48 58 70 50s34-6 60-34"/><circle class="node n0" cx="70" cy="50" r="17"/><text class="ask1" x="70" y="58">?</text>',
+    watch: `<path class="bar" d="M62 9h16M70 9v8"/>${dial}`,
+    left: `<path class="ghost" d="M20 72h100"/><g class="ghost g0"><circle cx="36" cy="54" r="9"/><circle cx="66" cy="54" r="9"/><path d="M36 54l9-14h14l7 14"/></g><g class="ghost g1"><rect x="86" y="34" width="38" height="28" rx="4"/><path d="M110 34v28"/></g>`,
+  };
+  function figures() {
+    for (const e of document.querySelectorAll("[data-fig]")) e.prepend(make("div", { className: `fig fig-${e.dataset.fig}`, innerHTML: `<svg viewBox="0 0 140 100" aria-hidden="true">${FIGS[e.dataset.fig]}</svg>` }));
+  }
+  /* Longer texts open and close smoothly. Without motion they simply switch, as the browser does it. */
+  function unfolding() {
+    for (const e of document.querySelectorAll("main details")) {
+      const head = e.firstElementChild;
+      let run = null;
+      [...e.querySelectorAll("[data-fig], tbody tr")].forEach((n) => n.style.setProperty("--n", Math.min(10, [...n.parentElement.children].indexOf(n))));
+      head.onclick = (n) => {
+        if (still.matches) return;
+        n.preventDefault();
+        const from = e.offsetHeight, opening = !e.open || e.classList.contains("closing");
+        if (run) run.cancel();
+        e.classList.toggle("closing", !opening);
+        if (opening) e.open = true;
+        const line = e.offsetHeight - e.clientHeight, to = opening ? e.offsetHeight : head.offsetHeight + line;
+        e.style.overflow = "clip";
+        run = e.animate({ height: [`${from}px`, `${to}px`] }, { duration: Math.min(620, 300 + Math.abs(to - from) * 0.28), easing: "cubic-bezier(.3,.7,.2,1)" });
+        run.onfinish = () => { run = null; e.style.overflow = ""; if (!opening) { e.open = false; e.classList.remove("closing"); } };
+      };
+    }
+  }
 
   /* ---------- opening: how busy is the road? ---------- */
   function busy() {
@@ -479,25 +593,115 @@ const platform = (() => {
       out.lastChild.textContent = (kind === "unclear" ? "not clear" : `${Math.round(Math.abs(d.pct))}% ${kind === "worse" ? "more" : "less"}`) + (d.locked ? " †" : "");
     });
     box.style.setProperty("--zero", `${place(0)}%`);
-    $("diffnote").textContent = "Dots are averages, bars are 95% intervals. A hollow dot means the interval includes zero, so the runs show no clear difference. Long bars are cut at the edge. * Heavier than anything the AI trained on. † Some runs never finished.";
+    $("diffnote").textContent = "Hollow dot: no clear difference. * Heavier than anything the AI trained on. † Some runs never finished.";
     detail();
   }
   /* The chosen row in words, with a way to watch it. */
   function detail() {
     const x = pick.row, d = dif(pick.who, pick.versus, x, pick.what), a = sum(pick.versus, x), b = sum(pick.who, x), signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${secs(Math.abs(v))}`;
     [...$("diff").children].slice(1).forEach((e, n) => e.setAttribute("aria-pressed", LEVELS[n] === x));
-    $("detail").firstElementChild.replaceChildren(make("b", {}, `${pct(x)} traffic`), ` ${pick.what === "bus_delay_s" ? "Buses" : "Vehicles"} were delayed ${secs(a[pick.what])} s on average with ${WITH[pick.versus]} and ${secs(b[pick.what])} s with ${WITH[pick.who]}. The 95% interval of the difference runs from ${signed(d.lo)} to ${signed(d.hi)} s.`);
+    $("detail").firstElementChild.replaceChildren(make("b", {}, `${pct(x)} traffic`), ` ${secs(a[pick.what])} s with ${WITH[pick.versus]}, ${secs(b[pick.what])} s with ${WITH[pick.who]}.`, make("small", {}, `95% interval of the difference: ${signed(d.lo)} to ${signed(d.hi)} s`));
   }
   function buses() {
     const BUS = '<svg viewBox="0 0 104 40" aria-hidden="true"><path fill="#2459d6" d="M4 3h92q6 0 7 7l1 15v8H0V7q0-4 4-4z"/><path fill="#dfe8fb" d="M7 9h15v11H7zM26 9h15v11H26zM45 9h15v11H45zM64 9h15v11H64zM84 9h12l2 11H84z"/><circle cx="22" cy="33" r="7" fill="#15353f"/><circle cx="82" cy="33" r="7" fill="#15353f"/><circle cx="22" cy="33" r="2.6" fill="#fff"/><circle cx="82" cy="33" r="2.6" fill="#fff"/></svg>';
-    const list = [["fixed", "Ordinary timer"], ["actuated", "Road sensors"], ["rl_one_junction+bus", "AI at one junction, sensors at two, with bus priority"], ["fixed_tuned", "Tuned timer"], ["rl_corridor", "AI at all three junctions"]], top = Math.max(...list.map(([s]) => sum(s, 1).bus_delay_s));
-    $("race").replaceChildren(...list.map(([s, name]) => {
-      const v = sum(s, 1).bus_delay_s, run = make("div", { className: "run" });
-      run.innerHTML = `<div>${BUS}<b>${Math.round(v)} s</b></div>`;
-      run.style.setProperty("--v", (v / top).toFixed(4));
-      return make("div", { className: "lane" }, make("span", {}, name), run);
-    }));
+    const CAR = '<svg viewBox="0 0 104 40" aria-hidden="true"><path fill="#15353f" d="M10 33q-6 0-6-6v-6q0-5 6-6l14-2 12-9q4-3 9-3h18q5 0 9 4l9 9 13 3q6 1 6 7v3q0 6-6 6z"/><path fill="#dedfd9" d="M32 13l9-7h9v7zM54 6h9q3 0 5 2l5 5H54z"/><circle cx="25" cy="32" r="8" fill="#dedfd9"/><circle cx="77" cy="32" r="8" fill="#dedfd9"/><circle cx="25" cy="32" r="5" fill="#15353f"/><circle cx="77" cy="32" r="5" fill="#15353f"/></svg>';
+    const list = [["fixed", "Ordinary timer"], ["actuated", "Road sensors"], ["rl_one_junction+bus", "AI at one junction, sensors at two, with bus priority"], ["fixed_tuned", "Tuned timer"], ["rl_corridor", "AI at all three junctions"]];
+    const rows = list.map(([s, name]) => {
+      const run = make("div", { className: "run" });
+      run.innerHTML = `<div>${BUS}${CAR}<b></b></div>`;
+      return [s, run, make("div", { className: "lane" }, make("span", {}, name), run)];
+    });
+    const show = (m) => {
+      const top = Math.max(...list.map(([s]) => sum(s, 1)[m]));
+      $("race").classList.toggle("everyone", m === "all_delay_s");
+      for (const [s, run] of rows) { const v = sum(s, 1)[m]; run.style.setProperty("--v", (v / top).toFixed(4)); count(run.querySelector("b"), Math.round(v), " s"); }
+      only("ride", m);
+    };
+    $("race").replaceChildren(...rows.map((r) => r[2]));
+    choices($("riders").lastElementChild, "riders", [["bus_delay_s", "Buses"], ["all_delay_s", "Everyone"]], "bus_delay_s", show);
+    show("bus_delay_s");
     opens([...$("race").children]);
+  }
+  /* Of several short answers written in the page, show the one that fits. */
+  function only(kind, value) {
+    for (const e of document.querySelectorAll(`[data-${kind}]`)) e.hidden = e.dataset[kind] !== value;
+  }
+
+  /* ---------- three questions, answered by queues of cars ---------- */
+  function asked() {
+    const at = (s, x) => sum(s, x).all_delay_s, SETS = {
+      help: [[null, " s", [["Ordinary timer", at("fixed", 1)], ["AI at all three", at("rl_corridor", 1)], ["AI at one, sensors at two", at("rl_one_junction", 1)], ["Road sensors", at("actuated", 1)]]]],
+      tuning: [0.4, 1].map((x) => [`${pct(x)} traffic`, " s", [["Ordinary timer", at("fixed", x)], ["Tuned timer", at("fixed_tuned", x)], ["Road sensors", at("actuated", x)]]]),
+      goal: [[null, " ×", [["Road sensors’ score", 1], ["Most we allowed", 1.1], ["Three AIs, one goal", 1.68]]]],
+    };
+    const show = (q) => {
+      only("ask", q);
+      $("queues").className = SETS[q].length > 1 ? "pair" : "";
+      const lanes = [];
+      $("queues").replaceChildren(...SETS[q].map(([title, unit, list]) => {
+        const top = Math.max(...list.map((r) => r[1])), full = phone.matches ? 10 : SETS[q].length > 1 ? 11 : 22;
+        return make("div", {}, ...(title ? [make("h4", {}, title)] : []), ...list.map(([name, v], n) => {
+          const cars = Math.max(1, Math.round(v / top * full)), line = make("i"), e = make("div", { className: "queue" }, make("span", {}, name), make("div", {}, line), make("b", {}, unit === " ×" ? v.toFixed(2) + unit : secs(v) + unit));
+          line.style.cssText = `width:${cars / full * 100}%;background-size:${100 / cars}% auto;transition-delay:${n * 90}ms`;
+          lanes.push(e);
+          return e;
+        }));
+      }));
+      opens(lanes);
+    };
+    choices($("ask").lastElementChild, "ask", [["help", "Did the AI help?"], ["tuning", "Was it just tuning?"], ["goal", "Can AIs share a goal?"]], "help", show);
+    show("help");
+  }
+
+  /* ---------- what the AI added to the sensors, by traffic level ---------- */
+  function columns() {
+    let view = "all", level = 0.8;
+    const bars = store.teamwork.map((r) => {
+      const e = make("button", { type: "button", className: "column" }, make("div", {}, make("i"), make("b")), make("span", {}, pct(r.x)));
+      e.onclick = () => { level = r.x; show(); };
+      return [r, e];
+    });
+    const trio = [["fixed", "Ordinary timer"], ["from", "Sensors alone"], ["to", "Sensors and AI"]].map(([k, n]) => [k, make("div", {}, make("span", {}, n), make("b"))]);
+    $("columns").append(...bars.map((b) => b[1])); $("trio").append(...trio.map((x) => x[1]));
+    const show = () => {
+      only("view", view); $("columns").dataset.view = view;
+      for (const [r, e] of bars) {
+        const w = r.ways[view], label = e.firstChild.lastChild, alone = !r.ai.acts, clear = w.lo > 0 || w.hi < 0;
+        e.className = `column${alone ? " alone" : w.pct > 0 ? " up" : ""}${clear || alone ? "" : " hollow"}`;
+        e.setAttribute("aria-pressed", r.x === level);
+        e.setAttribute("aria-label", `${pct(r.x)} traffic: ${alone ? "sensors alone" : `${Math.abs(w.pct)}% ${w.pct > 0 ? "more" : "less"} delay${clear ? "" : ", not clear"}`}`);
+        e.style.setProperty("--h", alone ? 0 : Math.abs(w.pct) / (view === "north" ? 30 : 7.5));
+        label.textContent = alone ? "–" : `${w.pct > 0 ? "+" : "−"}${Math.abs(Math.round(w.pct)) || "0"}%`;
+      }
+      const r = store.teamwork.find((x) => x.x === level), w = r.ways[view];
+      for (const [k, e] of trio) {
+        e.hidden = k === "fixed" && view === "north";
+        const v = k === "fixed" ? r.fixed[view] : w[k];
+        if (v !== undefined) count(e.lastChild, v, k === "fixed" ? r.fixed.locked ? " s†" : " s" : r[k === "to" ? "ai" : "actuated"].locked ? " s†" : " s");
+      }
+    };
+    choices($("view").lastElementChild, "view", [["all", "Everyone"], ["bus", "Buses"], ["north", "Boulevard, from the north"]], view, (v) => { view = v; show(); });
+    show();
+    opens([$("columns")]);
+  }
+
+  /* ---------- the map of what is known and what is guessed ---------- */
+  function sources() {
+    const { bounds: [W, H], roads, junctions } = store.map, NS = "http://www.w3.org/2000/svg";
+    const el = (tag, at, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); if (text) e.textContent = text; return e; };
+    const svg = el("svg", { viewBox: `-60 -70 ${W + 120} ${H + 140}` }), names = [];
+    for (const r of [...roads].sort((a, b) => !!a.name - !!b.name)) {
+      const pts = []; for (let i = 0; i < r.p.length; i += 2) pts.push(`${r.p[i]},${H - r.p[i + 1]}`);
+      const kind = r.name ? r.published ? "published" : "guess" : "road";
+      svg.append(el("polyline", { points: pts.join(" "), class: kind, ...(kind === "guess" ? {} : { pathLength: 100 }) }));
+      if (r.bus) svg.append(el("polyline", { points: pts.join(" "), class: "bus", pathLength: 100 }));
+      if (r.name) { const x = r.p[0], y = H - r.p[1], end = /south|Bush|Zhan/.test(r.name); names.push(el("text", { x: x < 50 ? -58 : r.name.startsWith("Zhan") ? x + 60 : x, y: y < H / 2 ? y - 24 : y + 44, class: kind, "text-anchor": end ? "end" : x < W * 0.3 ? "start" : "middle" }, r.name)); }
+    }
+    for (const j of junctions) svg.append(el("circle", { cx: j.at[0], cy: H - j.at[1], r: 17, class: j.published ? "published" : "guess" }));
+    svg.append(...names); $("map").append(svg);
+    const show = (v) => { $("map").dataset.on = v; only("show", v); };
+    choices($("show").lastElementChild, "show", [["guess", "Guessed"], ["published", "Published"], ["real", "Real"]], "guess", show);
+    show("guess"); opens([$("map")]);
   }
 
   const cell = (s, x) => { const r = sum(s, x); return Math.round(r[pick.table]).toLocaleString("en") + (r.out ? "*" : "") + (r.locked ? "†" : ""); };
@@ -532,14 +736,18 @@ const platform = (() => {
     $("copy").onclick = copy;
     $("watch").onclick = () => {
       pick.a = pick.versus; pick.b = pick.who; pick.level = pick.row;
-      $("other").value = `${pick.a} ${pick.b}`; $(`level-${String(pick.level).replace(/\W/g, "-")}`).checked = true;
+      $(`level-${String(pick.level).replace(/\W/g, "-")}`).checked = true;
       numbers(); $("compare").scrollIntoView();
     };
     results();
-    opens([$("known")]);
+    asked(); columns(); sources();
+    figures(); unfolding();
+    const minis = new IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle("on", e.isIntersecting); });
+    document.querySelectorAll(".mini, .fig").forEach((e) => minis.observe(e));
+    opens(document.querySelectorAll("main h2, #steps li"));
     document.querySelectorAll(".film").forEach(film);
     sync();
   }
 
-  return { start, study: (d) => { store.study = d; }, teamwork: (d) => { store.teamwork = d; }, views: (d) => { store.views = d; }, ride: (d) => { store.ride = d; }, game: (d) => { store.game = d; }, replay: (d) => { replays[d.name] = d; wake(); }, state: { pick, clock, films } };
+  return { start, study: (d) => { store.study = d; }, teamwork: (d) => { store.teamwork = d; }, map: (d) => { store.map = d; }, views: (d) => { store.views = d; }, ride: (d) => { store.ride = d; }, game: (d) => { store.game = d; }, replay: (d) => { replays[d.name] = d; wake(); }, state: { pick, clock, films } };
 })();

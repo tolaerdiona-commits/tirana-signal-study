@@ -3,8 +3,8 @@
 Usage: python scripts/build_platform.py [--no-replays]
 
 Writes platform/data/study.js (averages and differences from results/), teamwork.js (the AI
-that works with the sensors, from results/sensors_ai/), game.js (lanes for the game, whose
-traffic is invented and is not part of the study) and one recording of
+that works with the sensors, from results/sensors_ai_v2/), game.js (lanes for the game, whose
+traffic is invented and is not part of the study), map.js (the roads, for the map of guesses) and one recording of
 simulated vehicles per strategy and traffic level. Writes films/data/ (the map and the
 buildings) for films/shoot.cjs. The wording on the page is written by hand:
 tests/test_platform.py fails when a number in it no longer matches results/.
@@ -24,7 +24,7 @@ import sumolib
 
 import record
 import report
-from common import NET, ROOT
+from common import ENTRIES, NET, ROOT
 
 OUT = ROOT / "platform" / "data"
 FILMS = ROOT / "films" / "data"
@@ -188,8 +188,44 @@ def teamwork():
                 "locked": int(r["locked_runs"]),
                 "acts": float(r["ended_early"]) + float(r["held"]) > 0}
     return [{"x": float(x), **by, "d": float(gaps[x]["all_delay_s"]),
-             "lo": float(gaps[x]["all_delay_s_low"]), "hi": float(gaps[x]["all_delay_s_high"])}
+             "lo": float(gaps[x]["all_delay_s_low"]), "hi": float(gaps[x]["all_delay_s_high"]),
+             "ways": {"all": gain(x, "all_delay_s"), "bus": gain(x, "bus_delay_s"),
+                      "north": gain(x, "delay_boulevard_north_s")}}
             for x, by in levels.items()]
+
+
+def gain(scale, metric):
+    """What the AI changed against sensors alone, run by run, by the method of report.py."""
+    new, old = ({r["seed"]: float(r[metric]) for r in read("sensors_ai_v2/runs.csv")
+                 if r["scale"] == scale and r["strategy"] == s} for s in ("ai_v2", "actuated"))
+    d, low, high = report.interval([new[k] - old[k] for k in old])
+    base = sum(old.values()) / len(old)
+    return {"from": round(base, 1), "to": round(sum(new.values()) / len(new), 1),
+            "d": d, "lo": low, "hi": high, "pct": round(100 * d / base, 1)}
+
+
+# Entry roads whose car volumes are published (Syla and Lala 2026); the rest are guesses.
+PUBLISHED = {"zhan_dark_east": "Zhan d’Ark", "elbasan_south": "Elbasan Street",
+             "bush_north": "G. W. Bush"}
+GUESSED = {"bajram_curri_west": "Bajram Curri", "boulevard_south": "Boulevard, south",
+           "boulevard_north": "Boulevard, north", "papa_gjon_pali": "Papa Gjon Pali II"}
+
+
+def roads(net):
+    """The modelled roads as lines, for the map of what is known and what is guessed."""
+    names = {ENTRIES[k]: (n, int(k in PUBLISHED)) for k, n in {**PUBLISHED, **GUESSED}.items()}
+    lines = []
+    for edge in net.getEdges():
+        if edge.getLength() < 2:
+            continue
+        line = {"p": flat(edge.getShape()), "bus": int(any(not lane.allows("passenger")
+                                                          for lane in edge.getLanes()))}
+        name = names.get(edge.getID().split("#")[0])
+        if name and edge.getLength() > 20:
+            line |= {"name": name[0], "published": name[1]}
+        lines.append(line)
+    return {"bounds": flat([net.getBoundary()[2:]]), "roads": lines, "junctions": [
+        {"at": j["at"], "published": int(j["id"] == "J3_elbasan")} for j in network_map(net)["junctions"]]}
 
 
 # The game's lanes at the Boulevard: signal link number, and vehicles a minute (invented).
@@ -282,6 +318,7 @@ def main():
     save(OUT / "teamwork.js", "platform.teamwork", teamwork())
     net = sumolib.net.readNet(str(NET), withPrograms=True)
     save(OUT / "game.js", "platform.game", game(net))
+    save(OUT / "map.js", "platform.map", roads(net))
     save(FILMS / "map.js", "platform.map", network_map(net))
     save(FILMS / "city.js", "platform.city", city(net))
     if a.no_replays:

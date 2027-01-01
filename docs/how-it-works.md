@@ -126,7 +126,7 @@ The equal parts are a choice, not a measured value.
 
 ## What the tests check
 
-`tests/` has 42 tests. Among other things they check that conflicting movements never get green
+`tests/` has 44 tests. Among other things they check that conflicting movements never get green
 together, traffic is the same for the same seed, stages respect their limits, the RL reward
 matches the shared goal, and the learning code gets a simple problem right. The demo page tests check that its
 numbers and main claims still match `results/`. They do **not** check
