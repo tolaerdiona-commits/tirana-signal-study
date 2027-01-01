@@ -3,9 +3,9 @@
 **Can smarter traffic lights cut the wait in Tirana?** I simulated three junctions on the city's ring
 road and gave ordinary timers, road sensors and AI exactly the same traffic.
 
-[![The website: a 3D model of the ring road next to the question "Can smarter traffic lights cut the wait in Tirana?"](docs/images/website.webp)](https://claude.ai/artifact/9nqa7pUnJ6uP9D9P7mGnmK)
+[![The website: a 3D model of the ring road next to the question "Can smarter traffic lights cut the wait in Tirana?"](docs/images/website.webp)](https://tirana-signal.erdiona.workers.dev)
 
-**[Open the website](https://claude.ai/artifact/9nqa7pUnJ6uP9D9P7mGnmK)** to ride through rush hour, compare the signals side by side, or run
+**[Open the website](https://tirana-signal.erdiona.workers.dev)** to ride through rush hour, compare the signals side by side, or run
 the lights yourself for a minute.
 
 | Compare any two signals on the same traffic | Try to beat the timer and the sensors |
