@@ -1,0 +1,6 @@
+{
+	// The website on Cloudflare: the files in platform/, with no server code and no build step.
+	"name": "tirana-signal",
+	"compatibility_date": "2027-01-01",
+	"assets": { "directory": "./platform" }
+}
