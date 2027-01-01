@@ -11,7 +11,7 @@
     </input>
 
     <output>
-        <output-file value="/home/user/tirana-signal-study/network/corridor.net.xml"/>
+        <output-file value="network/corridor.net.xml"/>
         <output.street-names value="true"/>
     </output>
 
