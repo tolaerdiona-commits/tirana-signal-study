@@ -1,38 +1,53 @@
 # Tirana signal study
 
-Can AI run traffic lights better than ordinary sensors? This project simulates three
-signalised junctions on Tirana's ring road and compares fixed-time, sensor-based and
-reinforcement learning (RL) signals on exactly the same traffic.
+**Can smarter traffic lights cut the wait in Tirana?** I simulated three junctions on the city's ring
+road and gave ordinary timers, road sensors and AI exactly the same traffic.
 
-**Answer, in this model: no. The AI never clearly beat well-tuned sensors on average delay, at
-any traffic level.** AI at one junction came close. AI at all three was worse, though its buses
-waited less at level 1.0.
+[![The website: a 3D model of the ring road next to the question "Can smarter traffic lights cut the wait in Tirana?"](docs/images/website.webp)](https://claude.ai/artifact/9nqa7pUnJ6uP9D9P7mGnmK)
 
-**An AI that works with the sensors instead of replacing them does better.** Its second version
-clearly beats tuned sensors at five of eight traffic levels, with 3 to 6% less delay, and makes no
-clear difference at level 1.0. In extreme traffic the sensors run alone. See
-[version 2](docs/sensors-plus-ai-v2.md) and [version 1](docs/sensors-plus-ai.md).
+**[Open the website](https://claude.ai/artifact/9nqa7pUnJ6uP9D9P7mGnmK)** to ride through rush hour, compare the signals side by side, or run
+the lights yourself for a minute.
 
-**This is not a forecast for Tirana.** Nearly half of the car volume is a guess, and the
-model has not been checked against real queues or travel times. The numbers show how the model
-behaves, not how much time the city would save.
+| Compare any two signals on the same traffic | Try to beat the timer and the sensors |
+| --- | --- |
+| ![Two halves of one junction, with an ordinary timer on the left and AI on the right](docs/images/compare.webp) | ![The game, with one button for each road](docs/images/game.webp) |
 
-![Modelled corridor](network/corridor.png)
+## What I found
 
-## Results in short
+1. **Road sensors help a lot.** They cut average delay by 21 to 33% compared with an ordinary timer, at every
+   traffic level up to the assumed rush-hour peak. Part of that gain is tuning, which the timer did not get.
+2. **AI on its own did not beat them.** It never clearly did better than well-tuned sensors on average delay.
+3. **AI working with the sensors did, a little.** It may only end a green early or hold it slightly longer,
+   and it cut delay by another 3 to 6% in light to heavy traffic. At the full peak there was no clear difference.
 
-Average delay per vehicle, in seconds, over ten runs with different random traffic. Level 1.0
-is the published morning peak where one exists, and a guess elsewhere.
+Average delay per vehicle in seconds, over thirty simulated rush hours with different random traffic.
+100% is the assumed morning peak.
 
-| Signals | 0.4 | 0.7 | 1.0 |
+| Signals | 40% traffic | 70% traffic | 100% traffic |
 | --- | --- | --- | --- |
-| Fixed-time, tuned | 41 | 95 | 782 |
-| Sensor-based | 41 | 90 | 620 |
-| RL at one junction | 43 | 91 | 675 |
-| RL at all three junctions | 50 | 134 | 819 |
+| Ordinary timer | 58 | 99 | 819 |
+| Road sensors | 41 | 78 | 590 |
+| Sensors and AI together | 39 | 74 | 587 |
 
-All eight levels, bus delay, uncertainty and the failed pilot are in
-[docs/results.md](docs/results.md).
+The AI on its own was tested separately, over ten rush hours: see [all results](docs/results.md), with
+every traffic level, bus delay, uncertainty and the experiment that failed.
+
+> **This is not a forecast for Tirana.** Nearly half of the car volume is a guess, and the model has not
+> been checked against real queues or travel times. The numbers show how the model behaves, not how much
+> time the city would save.
+
+## How it is built
+
+- **Simulation:** real streets, lanes and bus timetables, in [Eclipse SUMO](https://eclipse.dev/sumo/), driven from Python.
+- **AI:** a double deep Q-network (DQN) written from scratch in NumPy, and a second AI that learned from
+  98,000 comparisons of "end this green" with "let it go on".
+- **Fair tests:** every signal type faces the same vehicles, on traffic that was kept out of tuning and training.
+  Everything that was tuned or trained aimed at the same goal. Differences come with 95% intervals.
+- **Website:** plain HTML, CSS and JavaScript with no framework. The 3D scenes are filmed in advance with
+  three.js, so they stay smooth on phones.
+- **Checks:** automatic tests cover the model, the AI code and the numbers on the website.
+
+![The modelled ring road and its three junctions](network/corridor.png)
 
 ## Documentation
 
@@ -101,9 +116,16 @@ To replace the guesses with counts, see [Run it again](docs/reproduce.md#add-rea
 
 ## Sources and licences
 
-Syla, V. and Lala, A. (2026), Informatica 50(5), 297-310,
+By Erdiona Tola, computer science student at Polis University, Tirana. The code is under the
+[MIT licence](LICENSE). The data, the font and three.js keep their own
+licences, listed here.
+
+Traffic volumes: Syla, V. and Lala, A. (2026), Informatica 50(5), 297-310,
 https://www.informatica.si/index.php/informatica/article/view/10459
 
 Road data © OpenStreetMap contributors, ODbL. Schedule data created and provided by the
 Municipality of Tirana, Directorate of Transportation and Road Traffic, CC BY-SA 4.0
-(filtered to this corridor).
+(filtered to this corridor). The road network, the map data and the recordings built on
+them contain OpenStreetMap data and stay under the ODbL. Usernames of map editors and contact details of
+businesses were removed from the saved map extract. The Overpass font is under the
+[SIL Open Font License](platform/fonts/OFL.txt), and three.js (`films/vendor/`) under the MIT licence.
