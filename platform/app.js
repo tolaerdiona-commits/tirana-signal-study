@@ -441,7 +441,7 @@ const platform = (() => {
   };
   function figures() {
     /* keep the last two words of a paragraph together, so that no word is left alone on a line */
-    for (const e of document.querySelectorAll(".two p")) { const t = e.lastChild; if (t.nodeType === 3) t.data = t.data.replace(/ (\S{1,12})$/, "\u00a0$1"); }
+    for (const e of document.querySelectorAll(".two p, #known p")) { const t = e.lastChild; if (t.nodeType === 3) t.data = t.data.replace(/ (\S{1,12})$/, "\u00a0$1"); }
     for (const e of document.querySelectorAll("[data-fig]")) e.prepend(make("div", { className: `fig fig-${e.dataset.fig}`, innerHTML: `<svg viewBox="0 0 140 100" aria-hidden="true">${FIGS[e.dataset.fig]}</svg>` }));
   }
   /* Longer texts open and close smoothly. Without motion they simply switch, as the browser does it. */
