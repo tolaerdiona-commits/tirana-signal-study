@@ -8,11 +8,11 @@ const RIDER = { recording: "actuated-nobus-70", vehicle: 207 };   // passes all 
 
 /* `turn` is the camera direction in degrees as the film goes from 0 to 1. `speed` is recorded seconds per second. */
 const FILMS = {
-  hero: { model: { cx: 405, cy: 365, R: 300, bg: PETROL, W: 2560, H: 1920 }, frames: 420, recording: "actuated-nobus-70", from: 40, speed: 4, fat: 0.45, el: 36, turn: "150 + 28 * Math.sin(k * 2 * Math.PI)", sizes: [["hero", 1600, 1200, 33, 24], ["hero-s", 960, 720, 34, 25]] },
+  hero: { model: { cx: 405, cy: 365, R: 300, bg: PETROL, W: 2560, H: 1920 }, frames: 420, recording: "actuated-nobus-70", from: 40, speed: 4, fat: 0.45, el: 36, turn: "150 + 28 * Math.sin(k * 2 * Math.PI)", sizes: [["hero", 1600, 1200, 36, 25], ["hero-s", 960, 720, 38, 28]] },
   j1: { model: { cx: 178, cy: 292, R: 95, bg: STONE }, recording: "fixed_tuned-nobus-70", turn: "45 + 360 * k" },
   j2: { model: { cx: 385, cy: 318, R: 95, bg: STONE }, recording: "actuated-nobus-70", loops: true, turn: "200 - 360 * k" },
   j3: { model: { cx: 634, cy: 445, R: 95, bg: STONE }, recording: "rl_one_junction-nobus-70", turn: "150 + 360 * k" },
-  ridew: { ride: true, model: { W: 2560, H: 1440 }, fov: 42, back: 30, up: 12, sizes: [["ridew", 1600, 900, 36, 26]] },
+  ridew: { ride: true, model: { W: 2560, H: 1440 }, fov: 42, back: 30, up: 12, sizes: [["ridew", 1920, 1080, 37, 27]] },
   ridep: { ride: true, model: { W: 1440, H: 1728 }, fov: 56, back: 31, up: 15, sizes: [["ridep", 900, 1080, 36, 27]] },
 };
 const TILES = { J1_boulevard: ["j1", 178, 292, 45], J2_church: ["j2", 385, 318, 192], J3_elbasan: ["j3", 634, 445, 222] };
@@ -25,7 +25,7 @@ const bytes = (url) => Buffer.from(url.split(",")[1], "base64");
 const save = (folder, name, content) => { fs.writeFileSync(path.join(folder, name), content); console.log(name); };
 
 async function film(page, name) {
-  const f = { frames: 540, from: 30, speed: 3, fat: 0.12, el: 40, zoom: 1.28, sizes: [[name, 1200, 900, 36, 26], [`${name}-s`, 800, 600, 35, 25]], ...FILMS[name] };
+  const f = { frames: 540, from: 30, speed: 3, fat: 0.12, el: 40, zoom: 1.28, sizes: [[name, 1200, 900, 37, 27], [`${name}-s`, 800, 600, 38, 28]], ...FILMS[name] };
   f.model = { W: 2000, H: 1500, ...f.model };
   const frames = await page.evaluate(async ({ f, RIDER, FPS }) => {
     const model = makeFilm({ map: store.map, city: store.city, ...f.model }), sheet = Object.assign(document.createElement("canvas"), { width: f.model.W, height: f.model.H });
@@ -49,7 +49,8 @@ async function film(page, name) {
   }, { f, RIDER, FPS });
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "film-"));
-  const encoders = f.sizes.map(([to, w, h]) => spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", FPS, "-i", "-", "-vf", `scale=${w}:${h}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p`, "-c:v", "libx264", "-preset", "fast", "-crf", 11, ...COLOUR, path.join(tmp, `${to}.mp4`)], { stdio: ["pipe", "inherit", "inherit"] }));
+  /* without the two rounding flags ffmpeg draws faint stripes across plain backgrounds */
+  const encoders = f.sizes.map(([to, w, h]) => spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", FPS, "-i", "-", "-vf", `scale=${w}:${h}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv,format=yuv420p`, "-c:v", "libx264", "-preset", "fast", "-crf", 9, ...COLOUR, path.join(tmp, `${to}.mp4`)], { stdio: ["pipe", "inherit", "inherit"] }));
   for (let i = 0; i < Math.min(frames, limit); i++) {
     const picture = bytes(await page.evaluate(([i, frames, FPS, FADE]) => {
       const { f, model, q, data, car, path } = set, { W, H } = f.model;
@@ -76,9 +77,10 @@ async function film(page, name) {
   await Promise.all(encoders.map((e) => { e.stdin.end(); return new Promise((go) => e.on("close", go)); }));
   if (name === "ridew") save(data, "ride.js", `platform.ride(${JSON.stringify(await page.evaluate(() => set.path.filter((_, i) => i % 6 === 0).map((p) => [p.waited, p.still])))});\n`);
   const encode = (...a) => { if (spawnSync("ffmpeg", ["-y", "-loglevel", "error", ...a.map(String)], { stdio: "inherit" }).status) throw new Error("ffmpeg failed"); };
+  const CRISP = ["-vf", "unsharp=5:5:0.5:5:5:0"];       // browsers soften a film when they shrink it to fit the page
   for (const [to, , , vp9, h264] of f.sizes) {
-    encode("-i", path.join(tmp, `${to}.mp4`), "-c:v", "libvpx-vp9", "-crf", vp9, "-b:v", 0, "-row-mt", 1, "-threads", 4, "-tile-columns", 2, "-deadline", "good", "-cpu-used", 3, "-g", 120, ...COLOUR, path.join(media, `${to}.webm`));
-    encode("-i", path.join(tmp, `${to}.mp4`), "-c:v", "libx264", "-profile:v", "main", "-preset", "slow", "-crf", h264, "-g", 60, ...COLOUR, "-movflags", "+faststart", path.join(media, `${to}.mp4`));
+    encode("-i", path.join(tmp, `${to}.mp4`), ...CRISP, "-c:v", "libvpx-vp9", "-crf", vp9, "-b:v", 0, "-row-mt", 1, "-threads", 4, "-tile-columns", 2, "-deadline", "good", "-cpu-used", 3, "-g", 120, ...COLOUR, path.join(media, `${to}.webm`));
+    encode("-i", path.join(tmp, `${to}.mp4`), ...CRISP, "-c:v", "libx264", "-profile:v", "main", "-preset", "slow", "-crf", h264, "-g", 60, ...COLOUR, "-movflags", "+faststart", path.join(media, `${to}.mp4`));
     console.log(`${to}.webm, ${to}.mp4`);
   }
   fs.rmSync(tmp, { recursive: true });
